@@ -40,9 +40,11 @@ struct SelectableText: NSViewRepresentable {
     }
 
     final class TextView: NSTextView {
-        /// Space and Esc belong to the popup, not to the text.
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        /// These keys belong to the popup, not to the text.
         override func keyDown(with event: NSEvent) {
-            if [" ", "\u{1b}"].contains(event.charactersIgnoringModifiers) {
+            if [" ", "\u{1b}", "p", "P"].contains(event.charactersIgnoringModifiers) {
                 window?.keyDown(with: event)
             } else {
                 super.keyDown(with: event)

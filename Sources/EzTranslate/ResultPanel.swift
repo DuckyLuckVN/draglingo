@@ -2,13 +2,20 @@ import AppKit
 import EzTranslateCore
 import SwiftUI
 
-/// Shows the result over or next to the captured area. Closes on Esc or a click outside.
+/// Shows the result over or next to the captured area. Closes on Esc, or on a click outside unless pinned.
 final class ResultPanel: NSPanel {
     /// Room for the picture's shadow.
     private static let margin: CGFloat = 20
     private let model: ResultModel
     private var clickMonitor: Any?
     private var isShowingLens: Bool?
+    private var hideToolbar: Task<Void, Never>?
+    /// Where the panel was last placed, and how far the user has dragged it in total.
+    private var placed: NSRect?
+    private var moved = CGVector.zero
+
+    var onClose: (() -> Void)?
+    var isPinned: Bool { model.isPinned }
 
     init(model: ResultModel) {
         self.model = model
@@ -20,7 +27,10 @@ final class ResultPanel: NSPanel {
         backgroundColor = .clear
         isOpaque = false
         hasShadow = false
+        // Pinned results must survive Settings opening and closing.
+        hidesOnDeactivate = false
         model.onLayoutChange = { [weak self] in self?.updateContent() }
+        model.onClose = { [weak self] in self?.close() }
     }
 
     override var canBecomeKey: Bool { true }
@@ -30,6 +40,7 @@ final class ResultPanel: NSPanel {
         switch event.charactersIgnoringModifiers {
         case " ": if model.phase == .translated { model.showsOriginal.toggle() }
         case "\u{1b}": close()
+        case "p", "P": model.togglePin()
         default: super.keyDown(with: event)
         }
     }
@@ -59,16 +70,32 @@ final class ResultPanel: NSPanel {
         makeKeyAndOrderFront(nil)
         // Global monitors only see clicks in other apps, i.e. outside the popup.
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            self?.close()
+            self?.clickedOutside()
         }
         model.start()
+    }
+
+    func clickedOutside() {
+        if !isPinned { close() }
+    }
+
+    func setHovered(_ isHovered: Bool) {
+        hideToolbar?.cancel()
+        if isHovered { return model.isHovered = true }
+        // Leaves time to cross the gap between the picture and the toolbar.
+        hideToolbar = Task { [model] in
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Task.isCancelled { model.isHovered = false }
+        }
     }
 
     override func close() {
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         clickMonitor = nil
+        hideToolbar?.cancel()
         model.cancel()
         super.close()
+        onClose?()
     }
 
     private func updateContent() {
@@ -86,7 +113,7 @@ final class ResultPanel: NSPanel {
         }
         setContent(LensView(model: model, canvas: local(area), toolbar: local(toolbar)))
         hasShadow = false
-        setFrame(window, display: true)
+        place(window)
     }
 
     private func showCard() {
@@ -97,14 +124,28 @@ final class ResultPanel: NSPanel {
 
     private func placeCard(_ size: CGSize) {
         guard isShowingLens == false else { return }
-        setFrame(Attachment.frame(size: size, near: model.capture.frame, in: model.capture.visibleFrame), display: true)
+        place(Attachment.frame(size: size, near: model.capture.frame, in: model.capture.visibleFrame))
         invalidateShadow()
     }
 
+    /// Keeps the distance the user has dragged the panel.
+    private func place(_ target: NSRect) {
+        if let placed {
+            let dx = frame.minX - placed.minX, dy = frame.maxY - placed.maxY
+            // Less than a point is rounding, not dragging.
+            if abs(dx) >= 1 || abs(dy) >= 1 {
+                moved.dx += dx
+                moved.dy += dy
+            }
+        }
+        let destination = target.offsetBy(dx: moved.dx, dy: moved.dy)
+        // Set first: resizing lays out the content, which can call this again.
+        placed = destination
+        setFrame(destination, display: true)
+    }
+
     private func setContent(_ view: some View) {
-        let host = NSHostingView(rootView: view)
-        host.sizingOptions = []
-        contentView = host
+        contentView = ResultHost(view) { [weak self] in self?.setHovered($0) }
     }
 
     // AppKit would push a lens near the screen edge back inside, away from its text.

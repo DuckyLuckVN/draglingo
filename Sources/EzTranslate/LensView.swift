@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The captured area with translations painted over the original text, plus a toolbar.
 struct LensView: View {
-    static let toolbarSize = CGSize(width: 490, height: 44)
+    static let toolbarSize = CGSize(width: 524, height: 44)
 
     let model: ResultModel
     /// Both relative to the window, top-left origin.
@@ -15,12 +15,17 @@ struct LensView: View {
             picture
                 .frame(width: canvas.width, height: canvas.height)
                 .clipShape(.rect(cornerRadius: 6))
-                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.35)) }
+                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(model.isPinned ? Color.brand : .white.opacity(0.35), lineWidth: model.isPinned ? 1.5 : 1) }
                 .shadow(color: .black.opacity(0.35), radius: 10, y: 3)
                 .offset(x: canvas.minX, y: canvas.minY)
             controls
                 .frame(width: toolbar.width, height: toolbar.height)
                 .glassEffect(.regular.tint(Color(nsColor: .windowBackgroundColor).opacity(0.7)), in: .capsule)
+                .contentShape(.capsule)
+                .gesture(WindowDragGesture())
+                .opacity(model.showsToolbar ? 1 : 0)
+                .allowsHitTesting(model.showsToolbar)
+                .animation(.easeOut(duration: 0.15), value: model.showsToolbar)
                 .offset(x: toolbar.minX, y: toolbar.minY)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -50,8 +55,9 @@ struct LensView: View {
                 SideSwitch(model: model).padding(.trailing, 4)
                 IconButton("Copy all", symbol: model.copied ? "checkmark" : "doc.on.doc") { model.copy() }
             }
+            PinButton(model: model)
             IconButton("Show as text", symbol: "text.alignleft") { model.mode = .text }
-            CloseButton()
+            CloseButton(model: model)
         }
         .padding(.leading, 14).padding(.trailing, 8)
     }

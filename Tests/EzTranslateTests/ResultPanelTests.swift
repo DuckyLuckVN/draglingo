@@ -11,6 +11,17 @@ struct ResultPanelTests {
 
     /// Shows a finished translation of "Good morning", away from the visible screen.
     private func makePanel(_ mode: ResultModel.Mode? = nil) async throws -> (ResultPanel, ResultModel) {
+        let model = makeModel()
+        if let mode { model.mode = mode }
+        let panel = ResultPanel(model: model)
+        panel.show()
+        for _ in 0..<200 where model.phase == .working { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(model.phase == .translated)
+        try await Task.sleep(for: .milliseconds(300))
+        return (panel, model)
+    }
+
+    private func makeModel() -> ResultModel {
         _ = NSApplication.shared
         let image = NSImage(size: NSSize(width: 300, height: 80), flipped: true) { rect in
             NSColor.white.setFill()
@@ -19,16 +30,9 @@ struct ResultPanelTests {
             return true
         }
         let far = NSRect(x: -20000, y: -20000, width: 1000, height: 1000)
-        let model = ResultModel(capture: Capture(image: image.cgImage(forProposedRect: nil, context: nil, hints: nil)!,
-                                                 frame: NSRect(x: -19500, y: -19500, width: 300, height: 80), visibleFrame: far),
-                                settings: settings, pasteboard: pasteboard)
-        if let mode { model.mode = mode }
-        let panel = ResultPanel(model: model)
-        panel.show()
-        for _ in 0..<200 where model.phase == .working { try await Task.sleep(for: .milliseconds(50)) }
-        try #require(model.phase == .translated)
-        try await Task.sleep(for: .milliseconds(300))
-        return (panel, model)
+        return ResultModel(capture: Capture(image: image.cgImage(forProposedRect: nil, context: nil, hints: nil)!,
+                                            frame: NSRect(x: -19500, y: -19500, width: 300, height: 80), visibleFrame: far),
+                           settings: settings, pasteboard: pasteboard)
     }
 
     private func textViews(in view: NSView?) -> [NSTextView] {
@@ -118,5 +122,67 @@ struct ResultPanelTests {
         panel.makeFirstResponder(textViews(in: panel.contentView).first)
         press("\u{1b}", in: panel)
         #expect(!panel.isVisible)
+    }
+
+    @Test func onlyPinnedResultsSurviveOutsideClicksAndNewTranslations() {
+        let results = ResultPanels()
+        let first = results.show(makeModel())
+        press("p", in: first)
+        #expect(results.hasPinned)
+        first.clickedOutside()
+        let second = results.show(makeModel())
+        press("p", in: second)
+        let third = results.show(makeModel())
+        #expect(results.panels == [first, second, third])
+
+        third.clickedOutside()
+        #expect(results.panels == [first, second])
+        press("\u{1b}", in: first)
+        #expect(results.panels == [second])
+        #expect(!first.isVisible && second.isVisible)
+        results.closePinned()
+        #expect(results.panels.isEmpty && !second.isVisible)
+    }
+
+    @Test func unpinnedResultsCloseAgain() {
+        let results = ResultPanels()
+        let panel = results.show(makeModel())
+        press("p", in: panel)
+        press("p", in: panel)
+        panel.clickedOutside()
+        #expect(results.panels.isEmpty)
+    }
+
+    @Test func pinnedToolbarShowsOnlyUnderThePointer() async throws {
+        let model = makeModel()
+        let panel = ResultPanel(model: model)
+        #expect(model.showsToolbar)
+        model.togglePin()
+        #expect(!model.showsToolbar)
+        panel.setHovered(true)
+        #expect(model.showsToolbar)
+        panel.setHovered(false)
+        #expect(model.showsToolbar)
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(!model.showsToolbar)
+    }
+
+    @Test func switchingViewsKeepsADraggedPosition() async throws {
+        let (panel, model) = try await makePanel(.lens)
+        defer { panel.close() }
+        let start = panel.frame
+        panel.setFrameOrigin(NSPoint(x: start.minX + 120, y: start.minY + 70))
+        model.mode = .text
+        try await Task.sleep(for: .milliseconds(300))
+        model.mode = .lens
+        #expect(panel.frame == start.offsetBy(dx: 120, dy: 70))
+    }
+
+    @Test func pinKeyWorksWhileTextIsFocused() async throws {
+        let (panel, model) = try await makePanel(.lens)
+        defer { panel.close() }
+        panel.makeFirstResponder(textViews(in: panel.contentView).first)
+        press("p", in: panel)
+        #expect(model.isPinned)
     }
 }

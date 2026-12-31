@@ -74,7 +74,7 @@ private final class SelectionPanel: NSPanel {
 }
 
 final class SelectionView: NSView {
-    private static let accent = NSColor(srgbRed: 0.13, green: 0.80, blue: 0.77, alpha: 1).cgColor
+    private static let accent = NSColor(Color.brand).cgColor
 
     /// Follows the pointer until the user starts dragging.
     let hint = NSHostingView(rootView: SelectionHint())
@@ -217,7 +217,7 @@ final class SelectionView: NSView {
 struct SelectionHint: View {
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "text.viewfinder").font(.title2).foregroundStyle(Color(red: 0.13, green: 0.80, blue: 0.77))
+            Image(systemName: "text.viewfinder").font(.title2).foregroundStyle(Color.brand)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Drag over text to translate").font(.title3.weight(.semibold))
                 Text("Press esc to cancel").font(.callout).foregroundStyle(.white.opacity(0.7))

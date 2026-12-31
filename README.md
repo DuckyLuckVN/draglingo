@@ -45,7 +45,13 @@ In both views:
   more. In place, a selection stays within one paragraph, and the original side is a picture.
 - `⌘C` copies the selection, or everything on the side being shown when nothing is selected.
 
-`Esc` or a click outside closes it.
+- Drag the toolbar to move the result.
+- **Pin** (or `P`) keeps it on screen, above other windows, while you translate more. Pin as many
+  as you like. In place, the toolbar hides until the pointer is over the result. A pin stays at
+  its place on the screen, so it does not follow scrolling, and pins are gone when the app quits.
+
+`Esc` or ✕ closes the result, and so does a click outside unless it is pinned. Menu bar icon →
+Close All Pinned clears them all.
 
 ## Settings
 

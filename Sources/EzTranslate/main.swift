@@ -5,7 +5,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private let settings = AppSettings()
     private var shortcut: ShortcutController?
-    private var panel: ResultPanel?
+    private let results = ResultPanels()
+    private var closePinnedItem: NSMenuItem?
     private var settingsWindow: SettingsWindow?
     private var isCapturing = false
 
@@ -16,6 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         menu.addItem(withTitle: "Translate Area", action: #selector(translateArea), keyEquivalent: "").target = self
+        let closePinned = menu.addItem(withTitle: "Close All Pinned", action: #selector(closePinned), keyEquivalent: "")
+        closePinned.target = self
+        closePinnedItem = closePinned
         menu.addItem(.separator())
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
@@ -33,10 +37,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Shows the current shortcut next to Translate Area.
     func menuNeedsUpdate(_ menu: NSMenu) {
+        closePinnedItem?.isHidden = !results.hasPinned
         let key = settings.shortcut.key
         menu.items.first?.keyEquivalent = key.count == 1 ? key.lowercased() : ""
         menu.items.first?.keyEquivalentModifierMask = settings.shortcut.menuModifiers
     }
+
+    @objc private func closePinned() { results.closePinned() }
 
     @objc private func openSettings() {
         guard let shortcut else { return }
@@ -56,21 +63,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                   settings: .screenRecording)
             return
         }
-        panel?.close()
+        results.closeUnpinned()
         isCapturing = true
         Task {
             defer { isCapturing = false }
             do {
                 guard let capture = try await AreaSelector().select() else { return }
                 let model = ResultModel(capture: capture, settings: settings)
-                let panel = ResultPanel(model: model)
                 model.setUpGemini = { [weak self] in
-                    self?.panel?.close()
+                    self?.results.closeUnpinned()
                     self?.openSettings()
                     self?.settingsWindow?.setUpGemini()
                 }
-                self.panel = panel
-                panel.show()
+                results.show(model)
             } catch {
                 alert("Couldn’t capture the screen", error.localizedDescription)
             }

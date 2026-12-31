@@ -82,8 +82,23 @@ struct NoticeButton: View {
     }
 }
 
-struct CloseButton: View {
+struct PinButton: View {
+    let model: ResultModel
+
     var body: some View {
-        IconButton("Close", symbol: "xmark") { NSApp.keyWindow?.close() }
+        IconButton(model.isPinned ? "Unpin (P)" : "Keep on screen (P)", symbol: model.isPinned ? "pin.fill" : "pin") { model.togglePin() }
+            .foregroundStyle(model.isPinned ? Color.brand : .primary)
+    }
+}
+
+extension Color {
+    static let brand = Color(red: 0.13, green: 0.80, blue: 0.77)
+}
+
+struct CloseButton: View {
+    let model: ResultModel
+
+    var body: some View {
+        IconButton("Close", symbol: "xmark") { model.onClose?() }
     }
 }

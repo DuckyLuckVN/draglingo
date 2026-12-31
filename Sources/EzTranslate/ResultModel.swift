@@ -30,6 +30,10 @@ final class ResultModel {
     private(set) var notice: String?
     private(set) var needsGeminiKey = false
     var showsOriginal = false
+    private(set) var isPinned = false
+    var isHovered = false
+    /// A pinned translation gets out of the way until the pointer is over it.
+    var showsToolbar: Bool { !isPinned || isHovered }
     var mode: Mode {
         didSet {
             settings.lastMode = mode
@@ -46,6 +50,7 @@ final class ResultModel {
     }
 
     @ObservationIgnored var setUpGemini: (() -> Void)?
+    @ObservationIgnored var onClose: (() -> Void)?
     @ObservationIgnored var onLayoutChange: (() -> Void)?
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let pasteboard: NSPasteboard
@@ -100,6 +105,11 @@ final class ResultModel {
     func copy(_ text: String) -> Bool {
         pasteboard.clearContents()
         return pasteboard.setString(text, forType: .string)
+    }
+
+    func togglePin() {
+        if case .failed = phase { return }
+        isPinned.toggle()
     }
 
     func cancel() { task?.cancel() }
