@@ -6,9 +6,10 @@ import Testing
 @Suite(.serialized)
 struct ResultPanelTests {
     private let pasteboard = NSPasteboard.withUniqueName()
+    private let settings = AppSettings(defaults: UserDefaults(suiteName: "test.\(UUID().uuidString)")!)
 
     /// Shows a finished translation of "Good morning", away from the visible screen.
-    private func makePanel(_ mode: ResultModel.Mode) async throws -> (ResultPanel, ResultModel) {
+    private func makePanel(_ mode: ResultModel.Mode? = nil) async throws -> (ResultPanel, ResultModel) {
         _ = NSApplication.shared
         let image = NSImage(size: NSSize(width: 300, height: 80), flipped: true) { rect in
             NSColor.white.setFill()
@@ -18,9 +19,10 @@ struct ResultPanelTests {
         }
         let far = NSRect(x: -20000, y: -20000, width: 1000, height: 1000)
         let model = ResultModel(capture: Capture(image: image.cgImage(forProposedRect: nil, context: nil, hints: nil)!,
-                                                 frame: NSRect(x: -19500, y: -19500, width: 300, height: 80), visibleFrame: far))
-        model.mode = mode
-        let panel = ResultPanel(model: model, pasteboard: pasteboard)
+                                                 frame: NSRect(x: -19500, y: -19500, width: 300, height: 80), visibleFrame: far),
+                                settings: settings, pasteboard: pasteboard)
+        if let mode { model.mode = mode }
+        let panel = ResultPanel(model: model)
         panel.show()
         for _ in 0..<200 where model.phase == .working { try await Task.sleep(for: .milliseconds(50)) }
         try #require(model.phase == .translated)
@@ -68,6 +70,25 @@ struct ResultPanelTests {
         #expect(pasteboard.string(forType: .string) == "Good morning")
         press(" ", in: panel)
         #expect(!model.showsOriginal)
+    }
+
+    @Test func appliesSettings() async throws {
+        settings.translateTo = .english
+        settings.openIn = .text
+        settings.copiesAutomatically = true
+        let (panel, model) = try await makePanel()
+        defer { panel.close() }
+        #expect(model.direction == .vietnameseToEnglish)
+        #expect(model.mode == .text)
+        #expect(pasteboard.string(forType: .string) == model.visibleText)
+    }
+
+    @Test func leavesClipboardAloneByDefault() async throws {
+        pasteboard.clearContents()
+        pasteboard.setString("mine", forType: .string)
+        let (panel, _) = try await makePanel()
+        defer { panel.close() }
+        #expect(pasteboard.string(forType: .string) == "mine")
     }
 
     @Test func rightClickMenuHasNoEditingCommands() async throws {

@@ -47,7 +47,7 @@ struct LensView: View {
                 ProgressView().controlSize(.small).padding(.trailing, 4)
             } else {
                 SideSwitch(model: model).padding(.trailing, 4)
-                IconButton("Copy all", symbol: model.copied ? "checkmark" : "doc.on.doc") { model.copy(to: .general) }
+                IconButton("Copy all", symbol: model.copied ? "checkmark" : "doc.on.doc") { model.copy() }
             }
             IconButton("Show as text", symbol: "text.alignleft") { model.mode = .text }
             CloseButton()

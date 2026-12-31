@@ -7,7 +7,7 @@ final class ResultModel {
     enum Phase: Equatable {
         case working
         case translated
-        case failed(title: String, detail: String, settings: URL?)
+        case failed(title: String, detail: String, settings: SystemSettings?)
     }
 
     enum Mode: String {
@@ -27,9 +27,9 @@ final class ResultModel {
     private(set) var patches: [Patch] = []
     private(set) var copied = false
     var showsOriginal = false
-    var mode = Mode(rawValue: UserDefaults.standard.string(forKey: "mode") ?? "") ?? .lens {
+    var mode: Mode {
         didSet {
-            UserDefaults.standard.set(mode.rawValue, forKey: "mode")
+            settings.lastMode = mode
             onLayoutChange?()
         }
     }
@@ -43,12 +43,19 @@ final class ResultModel {
     }
 
     @ObservationIgnored var onLayoutChange: (() -> Void)?
+    @ObservationIgnored private let settings: AppSettings
+    @ObservationIgnored private let pasteboard: NSPasteboard
     @ObservationIgnored private var blocks: [TextBlock] = []
     @ObservationIgnored private var colors: [TextColors] = []
     @ObservationIgnored private var clearAreas: [CGRect] = []
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    init(capture: Capture) { self.capture = capture }
+    init(capture: Capture, settings: AppSettings, pasteboard: NSPasteboard = .general) {
+        self.capture = capture
+        self.settings = settings
+        self.pasteboard = pasteboard
+        mode = settings.startMode
+    }
 
     func start() {
         run { [self] in
@@ -63,7 +70,7 @@ final class ResultModel {
                 return (colors, zip(blocks, colors).map { TextColors.clearArea(image, around: $0.box, background: $1.background) })
             }.value
             original = blocks.map(\.text).joined(separator: "\n")
-            direction = Direction.detect(original)
+            direction = settings.translateTo.direction ?? Direction.detect(original)
             try await translate()
         }
     }
@@ -76,14 +83,19 @@ final class ResultModel {
         run { [self] in try await translate() }
     }
 
-    func copy(to pasteboard: NSPasteboard) {
+    func copy() {
         guard phase == .translated else { return }
-        pasteboard.clearContents()
-        copied = pasteboard.setString(visibleText, forType: .string)
+        copied = copy(visibleText)
         Task {
             try? await Task.sleep(for: .seconds(1.5))
             copied = false
         }
+    }
+
+    @discardableResult
+    func copy(_ text: String) -> Bool {
+        pasteboard.clearContents()
+        return pasteboard.setString(text, forType: .string)
     }
 
     func cancel() { task?.cancel() }
@@ -97,7 +109,7 @@ final class ResultModel {
                 phase = .failed(
                     title: missing ? "Languages not installed" : "Couldn’t translate",
                     detail: error.localizedDescription,
-                    settings: missing ? URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension") : nil)
+                    settings: missing ? .languages : nil)
             }
         }
     }
@@ -114,5 +126,6 @@ final class ResultModel {
             within: clearAreas.map(points), in: capture.frame.size)
         patches = zip(texts, zip(placements, colors)).map { Patch(text: $0, placement: $1.0, colors: $1.1) }
         phase = .translated
+        if settings.copiesAutomatically { copy() }
     }
 }

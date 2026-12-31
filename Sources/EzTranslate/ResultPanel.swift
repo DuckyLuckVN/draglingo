@@ -7,13 +7,11 @@ final class ResultPanel: NSPanel {
     /// Room for the picture's shadow.
     private static let margin: CGFloat = 20
     private let model: ResultModel
-    private let pasteboard: NSPasteboard
     private var clickMonitor: Any?
     private var isShowingLens: Bool?
 
-    init(model: ResultModel, pasteboard: NSPasteboard = .general) {
+    init(model: ResultModel) {
         self.model = model
-        self.pasteboard = pasteboard
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
         animationBehavior = .none
@@ -44,10 +42,9 @@ final class ResultPanel: NSPanel {
         switch event.charactersIgnoringModifiers {
         case "c":
             if let text, text.selectedRange().length > 0 {
-                pasteboard.clearContents()
-                pasteboard.setString((text.string as NSString).substring(with: text.selectedRange()), forType: .string)
+                model.copy((text.string as NSString).substring(with: text.selectedRange()))
             } else {
-                model.copy(to: pasteboard)
+                model.copy()
             }
         case "a":
             guard let text else { return false }

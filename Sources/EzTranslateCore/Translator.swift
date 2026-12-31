@@ -12,11 +12,19 @@ public enum TranslatorError: LocalizedError {
 
 /// The translation engine. Swap this file's implementation to use another one.
 public enum Translator {
+    /// Whether both directions work without downloading anything.
+    public static func isReady() async -> Bool {
+        for direction in [Direction.englishToVietnamese, .vietnameseToEnglish] where await !isInstalled(direction) { return false }
+        return true
+    }
+
+    private static func isInstalled(_ direction: Direction) async -> Bool {
+        await LanguageAvailability().status(from: direction.source, to: direction.target) == .installed
+    }
+
     /// Returns one translation per input text, in the same order.
     public static func translate(_ texts: [String], _ direction: Direction) async throws -> [String] {
-        guard await LanguageAvailability().status(from: direction.source, to: direction.target) == .installed else {
-            throw TranslatorError.languagesNotInstalled
-        }
+        guard await isInstalled(direction) else { throw TranslatorError.languagesNotInstalled }
         let session = TranslationSession(installedSource: direction.source, target: direction.target)
         let results = try await session.translations(from: texts.map { .init(sourceText: $0) })
         return zip(texts, results).map { keepCapital(of: $0, in: $1.targetText) }

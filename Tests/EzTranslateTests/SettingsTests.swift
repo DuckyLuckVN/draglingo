@@ -1,0 +1,78 @@
+import AppKit
+import Carbon.HIToolbox
+import Testing
+@testable import EzTranslate
+
+@MainActor
+struct SettingsTests {
+    private let defaults = UserDefaults(suiteName: "test.\(UUID().uuidString)")!
+
+    @Test func startsWithTodaysBehavior() {
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.shortcut.label == "⌥⇧T")
+        #expect(settings.translateTo.direction == nil)
+        #expect(settings.startMode == .lens)
+        #expect(!settings.copiesAutomatically)
+    }
+
+    @Test func remembersEverything() {
+        let new = Shortcut(keyCode: kVK_ANSI_L, modifiers: controlKey | cmdKey, key: "L")
+        let settings = AppSettings(defaults: defaults)
+        settings.shortcut = new
+        settings.translateTo = .english
+        settings.openIn = .text
+        settings.copiesAutomatically = true
+        settings.lastMode = .text
+
+        let reloaded = AppSettings(defaults: defaults)
+        #expect(reloaded.shortcut == new)
+        #expect(reloaded.translateTo == .english)
+        #expect(reloaded.openIn == .text)
+        #expect(reloaded.copiesAutomatically)
+        #expect(reloaded.lastMode == .text)
+    }
+
+    @Test func ignoresBrokenSavedValues() {
+        defaults.set(Data("junk".utf8), forKey: "shortcut")
+        defaults.set("junk", forKey: "openIn")
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.shortcut == .standard)
+        #expect(settings.openIn == .lastUsed)
+    }
+
+    @Test func fixedViewWinsOverLastUsed() {
+        let settings = AppSettings(defaults: defaults)
+        settings.lastMode = .text
+        #expect(settings.startMode == .text)
+        settings.openIn = .lens
+        #expect(settings.startMode == .lens)
+    }
+
+    @Test func rejectsShortcutsThatWouldBreakTyping() {
+        #expect(Shortcut(keyCode: kVK_ANSI_T, modifiers: 0, key: "T").problem != nil)
+        #expect(Shortcut(keyCode: kVK_ANSI_F, modifiers: shiftKey, key: "F").problem != nil)
+        #expect(Shortcut(keyCode: kVK_ANSI_C, modifiers: cmdKey, key: "C").problem != nil)
+        #expect(Shortcut.standard.problem == nil)
+        #expect(Shortcut(keyCode: kVK_F19, modifiers: 0, key: "F19").problem == nil)
+    }
+
+    @Test func readsKeysFromEvents() throws {
+        let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .shift], timestamp: 0, windowNumber: 0,
+                                                  context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: UInt16(kVK_Space)))
+        #expect(Shortcut(event: event)?.label == "⇧⌘Space")
+    }
+
+    @Test func badShortcutKeepsTheOldOne() {
+        _ = NSApplication.shared
+        let settings = AppSettings(defaults: defaults)
+        settings.shortcut = Shortcut(keyCode: kVK_F19, modifiers: controlKey | optionKey | cmdKey, key: "F19")
+        let controller = ShortcutController(settings: settings) {}
+        #expect(controller.problem == nil)
+        controller.use(Shortcut(keyCode: kVK_ANSI_C, modifiers: cmdKey, key: "C"))
+        #expect(controller.problem != nil)
+        #expect(settings.shortcut.key == "F19")
+        controller.use(Shortcut(keyCode: kVK_F18, modifiers: controlKey | optionKey | cmdKey, key: "F18"))
+        #expect(controller.problem == nil)
+        #expect(settings.shortcut.key == "F18")
+    }
+}

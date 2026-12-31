@@ -31,7 +31,7 @@ struct CardView: View {
                 LanguageBar(model: model)
                 Spacer()
                 SideSwitch(model: model).padding(.trailing, 4)
-                IconButton("Copy all", symbol: model.copied ? "checkmark" : "doc.on.doc") { model.copy(to: .general) }
+                IconButton("Copy all", symbol: model.copied ? "checkmark" : "doc.on.doc") { model.copy() }
                     .disabled(model.phase != .translated)
                 IconButton("Show in place", symbol: "text.viewfinder") { model.mode = .lens }
                 CloseButton()
@@ -54,7 +54,7 @@ struct CardView: View {
         .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 16)
     }
 
-    private func failure(_ title: String, _ detail: String, _ settings: URL?) -> some View {
+    private func failure(_ title: String, _ detail: String, _ settings: SystemSettings?) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: settings == nil ? "text.magnifyingglass" : "arrow.down.circle")
                 .font(.title2).foregroundStyle(.secondary)
@@ -62,7 +62,7 @@ struct CardView: View {
                 Text(title).font(.headline)
                 Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if let settings {
-                    Button("Open Settings") { NSWorkspace.shared.open(settings) }.padding(.top, 6)
+                    Button("Open Settings") { settings.open() }.padding(.top, 6)
                 }
             }
             Spacer(minLength: 0)

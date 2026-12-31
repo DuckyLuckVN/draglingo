@@ -1,0 +1,114 @@
+import EzTranslateCore
+import SwiftUI
+
+struct SettingsView: View {
+    @Bindable var settings: AppSettings
+    let shortcut: ShortcutController
+
+    @State private var launchesAtLogin = LoginItem.isOn
+    @State private var loginProblem: String?
+    @State private var canRecordScreen = CGPreflightScreenCaptureAccess()
+    @State private var hasLanguages = true
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: Binding(get: { launchesAtLogin }, set: setLaunchAtLogin)) {
+                    Text("Launch at login")
+                    if let loginProblem { Text(loginProblem) }
+                }
+                if LoginItem.needsApproval {
+                    LabeledContent("Blocked in Login Items") { Button("Open Settings") { SystemSettings.loginItems.open() } }
+                }
+                LabeledContent {
+                    HStack {
+                        if settings.shortcut != .standard, !shortcut.isRecording {
+                            Button("Reset") { shortcut.use(.standard) }.buttonStyle(.link)
+                        }
+                        Button { shortcut.record() } label: {
+                            Text(shortcut.isRecording ? "Press new keys…" : settings.shortcut.label).frame(minWidth: 90)
+                        }
+                        .accessibilityLabel(shortcut.isRecording ? "Press new keys, or Escape to cancel" : "Change shortcut, now \(settings.shortcut.label)")
+                    }
+                } label: {
+                    Text("Shortcut")
+                    if let problem = shortcut.problem { Text(problem).foregroundStyle(.red) }
+                }
+            }
+            Section {
+                Picker("Translate", selection: $settings.translateTo) {
+                    Text("Detect automatically").tag(TranslateTo.automatic)
+                    Text("Always to Vietnamese").tag(TranslateTo.vietnamese)
+                    Text("Always to English").tag(TranslateTo.english)
+                }
+                Picker("Open results", selection: $settings.openIn) {
+                    Text("In the last used view").tag(OpenIn.lastUsed)
+                    Text("In place").tag(OpenIn.lens)
+                    Text("As text").tag(OpenIn.text)
+                }
+                Toggle(isOn: $settings.copiesAutomatically) {
+                    Text("Copy translation automatically")
+                    Text("Replaces what is on your clipboard")
+                }
+            }
+            Section {
+                status("Screen Recording", ok: canRecordScreen, good: "Allowed", bad: "Not allowed", fix: .screenRecording)
+                status("English and Vietnamese", ok: hasLanguages, good: "Installed", bad: "Not installed", fix: .languages)
+            }
+        }
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        .frame(width: 440)
+        .fixedSize()
+        .task { await refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await refresh() }
+        }
+        .onDisappear { shortcut.stopRecording() }
+    }
+
+    private func status(_ title: String, ok: Bool, good: String, bad: String, fix: SystemSettings) -> some View {
+        LabeledContent(title) {
+            HStack {
+                Label(ok ? good : bad, systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(ok ? .green : .orange)
+                if !ok { Button("Open Settings") { fix.open() } }
+            }
+        }
+    }
+
+    private func setLaunchAtLogin(_ isOn: Bool) {
+        do {
+            try LoginItem.set(isOn)
+            loginProblem = nil
+        } catch {
+            loginProblem = error.localizedDescription
+        }
+        launchesAtLogin = LoginItem.isOn
+    }
+
+    private func refresh() async {
+        launchesAtLogin = LoginItem.isOn
+        canRecordScreen = CGPreflightScreenCaptureAccess()
+        hasLanguages = await Translator.isReady()
+    }
+}
+
+final class SettingsWindow: NSWindow {
+    init(settings: AppSettings, shortcut: ShortcutController) {
+        super.init(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        title = "EzTranslate Settings"
+        isReleasedWhenClosed = false
+        contentViewController = NSHostingController(rootView: SettingsView(settings: settings, shortcut: shortcut))
+        center()
+    }
+
+    /// The app has no Window menu, so ⌘W is handled here.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, event.charactersIgnoringModifiers == "w" {
+            performClose(nil)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}

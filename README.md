@@ -44,13 +44,24 @@ In both views:
   more. In place, a selection stays within one paragraph, and the original side is a picture.
 - `⌘C` copies the selection, or everything on the side being shown when nothing is selected.
 
-The app remembers which view you used last. `Esc` or a click outside closes it.
+`Esc` or a click outside closes it.
+
+## Settings
+
+Menu bar icon → Settings… (`⌘,`):
+
+- **Launch at login** (off by default)
+- **Shortcut**: click, then press new keys; `Esc` cancels
+- **Translate**: detect the language, or always translate to Vietnamese or English
+- **Open results**: in the last used view, in place, or as text
+- **Copy translation automatically** (off by default)
+- Status of the Screen Recording permission and the translation languages
 
 ## Develop
 
 `swift test` runs the tests (needs both translation languages installed).
 
 - `Sources/EzTranslateCore`: text recognition, line joining, language detection, translation, in-place layout and colors
-- `Sources/EzTranslate`: shortcut, area selection, in-place and text views
+- `Sources/EzTranslate`: shortcut, area selection, in-place and text views, settings
 - To change the translation engine, edit `Sources/EzTranslateCore/Translator.swift`
 - `swift scripts/make-icon.swift` regenerates the app icon

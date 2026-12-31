@@ -1,33 +1,49 @@
 import AppKit
-import Carbon.HIToolbox
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
-    private var hotKey: HotKey?
+    private let settings = AppSettings()
+    private var shortcut: ShortcutController?
     private var panel: ResultPanel?
+    private var settingsWindow: SettingsWindow?
     private var isCapturing = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let translate = NSMenuItem(title: "Translate Area", action: #selector(translateArea), keyEquivalent: "t")
-        translate.keyEquivalentModifierMask = [.option, .shift]
-        translate.target = self
+        let shortcut = ShortcutController(settings: settings) { [weak self] in self?.translateArea() }
+        self.shortcut = shortcut
+
         let menu = NSMenu()
-        menu.addItem(translate)
+        menu.delegate = self
+        menu.addItem(withTitle: "Translate Area", action: #selector(translateArea), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit EzTranslate", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit EzTranslate", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "translate", accessibilityDescription: "EzTranslate")
         item.menu = menu
         statusItem = item
 
-        hotKey = HotKey(keyCode: kVK_ANSI_T, modifiers: optionKey | shiftKey) { [weak self] in
-            MainActor.assumeIsolated { self?.translateArea() }
+        if let problem = shortcut.problem {
+            alert("Shortcut unavailable", "\(problem). Choose another one in Settings, or use the menu bar icon.")
         }
-        if hotKey == nil {
-            alert("Shortcut ⌥⇧T is unavailable", "Another app may be using it. You can still use the menu bar icon.")
-        }
+    }
+
+    /// Shows the current shortcut next to Translate Area.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let key = settings.shortcut.key
+        menu.items.first?.keyEquivalent = key.count == 1 ? key.lowercased() : ""
+        menu.items.first?.keyEquivalentModifierMask = settings.shortcut.menuModifiers
+    }
+
+    @objc private func openSettings() {
+        guard let shortcut else { return }
+        let window = settingsWindow ?? SettingsWindow(settings: settings, shortcut: shortcut)
+        settingsWindow = window
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
     }
 
     @objc private func translateArea() {
@@ -37,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             CGRequestScreenCaptureAccess()
             alert("Allow EzTranslate to read your screen",
                   "Turn on EzTranslate under Screen Recording, then quit and reopen it. Your screen never leaves this Mac.",
-                  settings: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+                  settings: .screenRecording)
             return
         }
         panel?.close()
@@ -46,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             defer { isCapturing = false }
             do {
                 guard let capture = try await AreaSelector().select() else { return }
-                let panel = ResultPanel(model: ResultModel(capture: capture))
+                let panel = ResultPanel(model: ResultModel(capture: capture, settings: settings))
                 self.panel = panel
                 panel.show()
             } catch {
@@ -55,7 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func alert(_ title: String, _ text: String, settings: String? = nil) {
+    private func alert(_ title: String, _ text: String, settings: SystemSettings? = nil) {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = text
@@ -64,9 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.addButton(withTitle: "Not Now")
         }
         NSApp.activate()
-        if alert.runModal() == .alertFirstButtonReturn, let url = settings.flatMap(URL.init(string:)) {
-            NSWorkspace.shared.open(url)
-        }
+        if alert.runModal() == .alertFirstButtonReturn { settings?.open() }
     }
 }
 
