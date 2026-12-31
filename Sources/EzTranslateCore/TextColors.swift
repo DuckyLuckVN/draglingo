@@ -56,7 +56,7 @@ public struct TextColors: Equatable, Sendable {
         return TextColors(text: readable ? text : background.luminance > 0.5 ? black : white, background: background)
     }
 
-    /// Extends `box` right, then down, for as long as the background stays the same.
+    /// Extends `box` right, down, then left, for as long as the background stays the same.
     /// In pixels with a bottom-left origin, like `box`.
     public static func clearArea(_ image: CGImage, around box: CGRect, background: RGB) -> CGRect {
         let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
@@ -77,6 +77,14 @@ public struct TextColors: Equatable, Sendable {
             }
             area.origin.y -= CGFloat(rows.count)
             area.size.height += CGFloat(rows.count)
+        }
+        let row = box.integral.intersection(bounds)
+        if let strip = Pixels(image, in: CGRect(x: 0, y: row.minY, width: row.minX, height: row.height)) {
+            let columns = (0..<strip.width).reversed().prefix { x in
+                (0..<strip.height).allSatisfy { strip[x, $0].distance(to: background) < 0.12 }
+            }
+            area.origin.x -= CGFloat(columns.count)
+            area.size.width += CGFloat(columns.count)
         }
         return area
     }

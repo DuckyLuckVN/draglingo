@@ -38,6 +38,14 @@ public struct TextStyle: Equatable, Sendable {
         return TextStyle(isBold: bold * 2 > total, isItalic: italic * 2 > total, alignment: alignment(of: block))
     }
 
+    /// Whether a single line sits in the middle of a button, with `clear` its plain background.
+    /// Space that runs to the edge of the picture says nothing about where the middle is.
+    public static func isCenteredLabel(_ block: TextBlock, within clear: CGRect, imageWidth: CGFloat) -> Bool {
+        guard block.lines.count == 1, clear.minX > 0, clear.maxX < imageWidth else { return false }
+        let left = block.box.minX - clear.minX, right = clear.maxX - block.box.maxX
+        return min(left, right) > block.lineHeight * 0.2 && abs(left - right) < block.lineHeight * 0.5
+    }
+
     static func alignment(of block: TextBlock) -> Alignment {
         guard block.lines.count > 1 else { return .left }
         func spread(_ edge: (CGRect) -> CGFloat) -> CGFloat {

@@ -1,5 +1,6 @@
 import AppKit
 import EzTranslateCore
+import SwiftUI
 
 @MainActor
 @Observable
@@ -12,6 +13,10 @@ final class ResultModel {
 
     enum Mode: String {
         case lens, text
+    }
+
+    enum Copied {
+        case text, image
     }
 
     struct Patch {
@@ -28,7 +33,8 @@ final class ResultModel {
     private(set) var direction = Direction.englishToVietnamese
     private(set) var original = ""
     private(set) var patches: [Patch] = []
-    private(set) var copied = false
+    /// What was just copied, for the checkmark.
+    private(set) var copied: Copied?
     /// Set when another translator than the chosen one was used.
     private(set) var notice: String?
     private(set) var needsGeminiKey = false
@@ -65,6 +71,7 @@ final class ResultModel {
     @ObservationIgnored private var clearAreas: [CGRect] = []
     @ObservationIgnored private var styles: [TextStyle] = []
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var hideCheckmark: Task<Void, Never>?
 
     init(capture: Capture, settings: AppSettings, pasteboard: NSPasteboard = .general) {
         self.capture = capture
@@ -84,8 +91,13 @@ final class ResultModel {
             }
             (colors, clearAreas, styles) = await Task.detached(priority: .userInitiated) { [blocks] in
                 let colors = blocks.map { TextColors.sample(image, in: $0.box) }
-                return (colors, zip(blocks, colors).map { TextColors.clearArea(image, around: $0.box, background: $1.background) },
-                        zip(blocks, colors).map { TextStyle.detect($0, in: image, colors: $1) })
+                let clear = zip(blocks, colors).map { TextColors.clearArea(image, around: $0.box, background: $1.background) }
+                let styles = blocks.indices.map { index in
+                    var style = TextStyle.detect(blocks[index], in: image, colors: colors[index])
+                    if TextStyle.isCenteredLabel(blocks[index], within: clear[index], imageWidth: CGFloat(image.width)) { style.alignment = .center }
+                    return style
+                }
+                return (colors, clear, styles)
             }.value
             original = blocks.map(\.text).joined(separator: "\n")
             direction = settings.translateTo.direction ?? Direction.detect(original)
@@ -103,10 +115,34 @@ final class ResultModel {
 
     func copy() {
         guard phase == .translated else { return }
-        copied = copy(visibleText)
-        Task {
+        if copy(visibleText) { confirm(.text) }
+    }
+
+    /// The side being shown as a picture, at the sharpness of the capture.
+    func copyImage() {
+        guard let image = visibleImage else { return }
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        // Points, not pixels, so it pastes at the size it had on screen.
+        bitmap.size = capture.frame.size
+        guard let png = bitmap.representation(using: .png, properties: [:]), let tiff = bitmap.tiffRepresentation else { return }
+        pasteboard.clearContents()
+        if pasteboard.setData(png, forType: .png), pasteboard.setData(tiff, forType: .tiff) { confirm(.image) }
+    }
+
+    private var visibleImage: CGImage? {
+        guard phase == .translated, !showsOriginal else { return capture.image }
+        let size = capture.frame.size
+        let renderer = ImageRenderer(content: LensPicture(model: self, isPreview: true).frame(width: size.width, height: size.height))
+        renderer.scale = CGFloat(capture.image.width) / size.width
+        return renderer.cgImage
+    }
+
+    private func confirm(_ what: Copied) {
+        copied = what
+        hideCheckmark?.cancel()
+        hideCheckmark = Task {
             try? await Task.sleep(for: .seconds(1.5))
-            copied = false
+            if !Task.isCancelled { copied = nil }
         }
     }
 

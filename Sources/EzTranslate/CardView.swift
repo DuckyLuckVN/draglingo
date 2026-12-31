@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The translation as readable text. Sizes itself to its content.
 struct CardView: View {
-    static let width: CGFloat = 580
+    static let width: CGFloat = 614
     private static let maxTextHeight: CGFloat = 320
 
     let model: ResultModel
@@ -33,8 +33,8 @@ struct CardView: View {
                 Spacer()
                 if let notice = model.notice { NoticeButton(notice: notice, setUpGemini: model.needsGeminiKey ? model.setUpGemini : nil) }
                 SideSwitch(model: model).padding(.trailing, 4)
-                IconButton("Copy all", symbol: model.copied ? "checkmark" : "doc.on.doc") { model.copy() }
-                    .disabled(model.phase != .translated)
+                CopyTextButton(model: model)
+                CopyImageButton(model: model)
                 PinButton(model: model)
                 IconButton("Show in place", symbol: "text.viewfinder") { model.mode = .lens }
                 MinimizeButton(model: model)
@@ -71,7 +71,11 @@ struct CardView: View {
                 }
             }
             Spacer(minLength: 0)
-            CloseButton(model: model).padding(.top, -5)
+            HStack(spacing: 4) {
+                CopyImageButton(model: model)
+                CloseButton(model: model)
+            }
+            .padding(.top, -5)
         }
         .padding(.leading, 18).padding(.trailing, 10).padding(.vertical, 16)
     }

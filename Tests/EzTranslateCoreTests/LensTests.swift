@@ -57,7 +57,7 @@ private let everywhere = CGRect(origin: .zero, size: canvas)
     context.fill(CGRect(x: 40, y: 30, width: 140, height: 38))
     let clear = TextColors.clearArea(try #require(context.makeImage()), around: CGRect(x: 60, y: 40, width: 80, height: 18),
                                      background: RGB(red: 0, green: 0, blue: 1))
-    #expect(clear == CGRect(x: 60, y: 30, width: 120, height: 28))
+    #expect(clear == CGRect(x: 40, y: 30, width: 140, height: 28))
 }
 
 @Test func translationStaysInsideClearArea() {
@@ -102,4 +102,20 @@ private let everywhere = CGRect(origin: .zero, size: canvas)
     }
     let atTop = CGRect(x: 300, y: 700, width: 400, height: 100)
     #expect(Attachment.frame(size: size, near: atTop, in: screen, at: .topRight).maxY < atTop.minY)
+}
+
+@Test func buttonLabelsAreCenteredAndStayInside() {
+    let label = TextBlock(TextLine(text: "Start free trial", box: CGRect(x: 60, y: 40, width: 80, height: 18)))
+    let button = CGRect(x: 40, y: 30, width: 120, height: 38)
+    #expect(TextStyle.isCenteredLabel(label, within: button, imageWidth: 400))
+    // More room on one side, or plain page up to the edge of the picture.
+    #expect(!TextStyle.isCenteredLabel(label, within: CGRect(x: 50, y: 30, width: 200, height: 38), imageWidth: 400))
+    #expect(!TextStyle.isCenteredLabel(label, within: CGRect(x: 0, y: 0, width: 200, height: 68), imageWidth: 200))
+
+    for text in ["Lưu", "Bắt đầu thử nghiệm miễn phí"] {
+        let placed = LensLayout.place([text], over: [label.box], lineHeights: [18], within: [button],
+                                      styles: [TextStyle(isBold: true, alignment: .center)], in: canvas)[0]
+        #expect(button.contains(placed.rect))
+        #expect(abs(placed.rect.midX - button.midX) < 0.5)
+    }
 }

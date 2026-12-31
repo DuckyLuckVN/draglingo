@@ -1,4 +1,5 @@
 import AppKit
+import EzTranslateCore
 import Testing
 @testable import EzTranslate
 
@@ -271,5 +272,39 @@ struct ResultPanelTests {
         area.mouseDragged(with: mouse(.leftMouseDragged, NSPoint(x: empty.x + 40, y: empty.y - 25)))
         area.mouseUp(with: mouse(.leftMouseUp, empty))
         #expect(panel.frame == start.offsetBy(dx: 40, dy: -25))
+    }
+
+    private func copiedImage() throws -> NSBitmapImageRep {
+        try #require(pasteboard.data(forType: .png).flatMap(NSBitmapImageRep.init))
+    }
+
+    @Test(arguments: [ResultModel.Mode.lens, .text])
+    func copiesTheShownSideAsAPicture(mode: ResultModel.Mode) async throws {
+        let (panel, model) = try await makePanel(mode)
+        defer { panel.close() }
+        press("C", [.command, .shift], in: panel)
+        #expect(model.copied == .image)
+        let translated = try copiedImage()
+        #expect(translated.pixelsWide == model.capture.image.width && translated.pixelsHigh == model.capture.image.height)
+        #expect(abs(translated.size.width - 300) < 1)
+        #expect(pasteboard.data(forType: .tiff) != nil)
+        let shown = try await TextRecognizer.blocks(in: #require(translated.cgImage)).map(\.text)
+        #expect(shown == ["Chào buổi sáng"])
+
+        press(" ", in: panel)
+        press("C", [.command, .shift], in: panel)
+        let original = try await TextRecognizer.blocks(in: #require(copiedImage().cgImage)).map(\.text)
+        #expect(original == ["Good morning"])
+
+        press("c", .command, in: panel)
+        #expect(model.copied == .text)
+        #expect(pasteboard.string(forType: .string) == "Good morning")
+        #expect(pasteboard.data(forType: .png) == nil)
+    }
+
+    @Test func pictureCanBeCopiedBeforeTheTranslationIsReady() throws {
+        let model = makeModel()
+        model.copyImage()
+        #expect(try copiedImage().pixelsWide == model.capture.image.width)
     }
 }

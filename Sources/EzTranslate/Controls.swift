@@ -92,6 +92,23 @@ struct NoticeButton: View {
     }
 }
 
+struct CopyTextButton: View {
+    let model: ResultModel
+
+    var body: some View {
+        IconButton("Copy text (⌘C)", symbol: model.copied == .text ? "checkmark" : "doc.on.doc") { model.copy() }
+            .disabled(model.phase != .translated)
+    }
+}
+
+struct CopyImageButton: View {
+    let model: ResultModel
+
+    var body: some View {
+        IconButton("Copy image (⇧⌘C)", symbol: model.copied == .image ? "checkmark" : "photo") { model.copyImage() }
+    }
+}
+
 struct PinButton: View {
     let model: ResultModel
 

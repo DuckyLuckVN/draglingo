@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The captured area with translations painted over the original text, plus a toolbar.
 struct LensView: View {
-    static let toolbarSize = CGSize(width: 580, height: 44)
+    static let toolbarSize = CGSize(width: 614, height: 44)
 
     let model: ResultModel
     /// Both relative to the window, top-left origin.
@@ -40,8 +40,9 @@ struct LensView: View {
             } else {
                 if let notice = model.notice { NoticeButton(notice: notice, setUpGemini: model.needsGeminiKey ? model.setUpGemini : nil) }
                 SideSwitch(model: model).padding(.trailing, 4)
-                IconButton("Copy all", symbol: model.copied ? "checkmark" : "doc.on.doc") { model.copy() }
+                CopyTextButton(model: model)
             }
+            CopyImageButton(model: model)
             PinButton(model: model)
             IconButton("Show as text", symbol: "text.alignleft") { model.mode = .text }
             MinimizeButton(model: model)
@@ -83,6 +84,8 @@ private struct PatchView: View {
         Group {
             if isPreview {
                 Text(patch.text).font(Font(font)).foregroundStyle(Color(text)).multilineTextAlignment(alignment.text)
+                    // Never cut off with an ellipsis.
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 // Inverted highlight, so it is visible on any background.
                 SelectableText(text: patch.text, font: font, color: text, alignment: alignment.native,

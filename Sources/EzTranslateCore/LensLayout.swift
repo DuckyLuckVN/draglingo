@@ -28,9 +28,16 @@ public enum LensLayout {
                               style: TextStyle, avoiding others: [CGRect], in canvas: CGSize) -> LensPlacement {
         let nextColumn = others.filter { $0.minX >= box.maxX && $0.minY < box.maxY && $0.maxY > box.minY }.map { $0.minX - 6 }.min()
         let right = min(nextColumn ?? .infinity, clear.maxX - lineHeight * 0.3, canvas.width - 4)
-        // Widening to the right would push centered or right-aligned text off its line.
-        let wide = style.alignment == .left ? max(box.width, right - box.minX) : box.width + 2
-        let nextRow = others.filter { $0.minY >= box.midY && $0.minX < box.minX + wide && $0.maxX > box.minX }.map { $0.minY - 2 }.min()
+        let previousColumn = others.filter { $0.maxX <= box.minX && $0.minY < box.maxY && $0.maxY > box.minY }.map { $0.maxX + 6 }.max()
+        let left = max(previousColumn ?? 0, clear.minX + lineHeight * 0.3, 4)
+        let wide = switch style.alignment {
+        case .left: max(box.width, right - box.minX)
+        // As far as both sides allow, so the middle stays put.
+        case .center: max(box.width, 2 * min(box.midX - left, right - box.midX))
+        case .right: box.width + 2
+        }
+        func x(_ width: CGFloat) -> CGFloat { style.alignment == .center ? box.midX - width / 2 : box.minX }
+        let nextRow = others.filter { $0.minY >= box.midY && $0.minX < x(wide) + wide && $0.maxX > x(wide) }.map { $0.minY - 2 }.min()
         let tall = max(box.height, min(nextRow ?? .infinity, clear.maxY, canvas.height - 2) - box.minY)
 
         let base = max(lineHeight * 0.84, minimumFontSize)
@@ -43,12 +50,12 @@ public enum LensLayout {
             while fontSize >= max(attempt.smallest, minimumFontSize) {
                 let needed = measure(text, font: style.font(size: fontSize), width: attempt.size.width)
                 if needed.width <= attempt.size.width, needed.height <= attempt.size.height {
-                    return LensPlacement(rect: CGRect(origin: box.origin, size: needed).union(box), fontSize: fontSize)
+                    return LensPlacement(rect: CGRect(origin: CGPoint(x: x(needed.width), y: box.minY), size: needed).union(box), fontSize: fontSize)
                 }
                 fontSize -= 0.5
             }
         }
-        return LensPlacement(rect: CGRect(x: box.minX, y: box.minY, width: wide, height: tall), fontSize: minimumFontSize)
+        return LensPlacement(rect: CGRect(x: x(wide), y: box.minY, width: wide, height: tall), fontSize: minimumFontSize)
     }
 
     private static func measure(_ text: String, font: NSFont, width: CGFloat) -> CGSize {

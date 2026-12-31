@@ -45,7 +45,8 @@ In both views:
 - The text is real text: drag or double-click to select, right-click for Look Up, Share and
   more. In place, a selection stays within one paragraph, and the original side is a picture.
 - `⌘C` copies the selection, or everything on the side being shown when nothing is selected.
-
+- **Copy image** (or `⇧⌘C`) copies the selected area as a picture, original or translated,
+  whichever side is shown.
 - Drag the toolbar, or any spot without text, to move the result.
 - **Pin** (or `P`) keeps it on screen, above other windows, while you translate more. Pin as many
   as you like. In place, the toolbar hides until the pointer is over the result. A pin stays at

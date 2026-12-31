@@ -50,6 +50,10 @@ final class ResultPanel: NSPanel {
     /// The app has no Edit menu, so these shortcuts are handled here.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if event.type == .keyDown, modifiers == [.command, .shift], event.charactersIgnoringModifiers?.lowercased() == "c" {
+            model.copyImage()
+            return true
+        }
         guard event.type == .keyDown, modifiers == .command else { return super.performKeyEquivalent(with: event) }
         let text = firstResponder as? NSTextView
         switch event.charactersIgnoringModifiers {
