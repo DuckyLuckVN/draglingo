@@ -1,0 +1,17 @@
+DragLingo needs a Mac with an Apple chip (M1 or newer) and macOS 26 or newer.
+
+ENGLISH
+1. Drag DragLingo to Applications, then open it from there.
+2. macOS blocks it the first time, because the app is not registered with Apple.
+   Go to System Settings > Privacy & Security, scroll down and click "Open Anyway".
+3. Press Option-Shift-T. Allow Screen Recording when asked, then quit and reopen the app.
+4. If it says languages are missing: System Settings > General > Language & Region >
+   Translation Languages, and download English and Vietnamese.
+
+TIẾNG VIỆT
+1. Kéo DragLingo vào Applications, rồi mở ứng dụng từ đó.
+2. Lần đầu macOS sẽ chặn, vì ứng dụng chưa đăng ký với Apple.
+   Vào Cài đặt hệ thống > Quyền riêng tư & Bảo mật, kéo xuống và bấm "Vẫn mở".
+3. Nhấn Option-Shift-T. Cho phép Ghi màn hình khi được hỏi, rồi thoát và mở lại ứng dụng.
+4. Nếu báo thiếu ngôn ngữ: Cài đặt hệ thống > Cài đặt chung > Ngôn ngữ & Vùng >
+   Ngôn ngữ dịch, rồi tải tiếng Anh và tiếng Việt.

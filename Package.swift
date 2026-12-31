@@ -2,13 +2,13 @@
 import PackageDescription
 
 let package = Package(
-    name: "EzTranslate",
+    name: "DragLingo",
     platforms: [.macOS(.v26)],
     targets: [
-        .target(name: "EzTranslateCore"),
-        .executableTarget(name: "EzTranslate", dependencies: ["EzTranslateCore"]),
-        .testTarget(name: "EzTranslateCoreTests", dependencies: ["EzTranslateCore"]),
-        .testTarget(name: "EzTranslateTests", dependencies: ["EzTranslate"]),
+        .target(name: "DragLingoCore"),
+        .executableTarget(name: "DragLingo", dependencies: ["DragLingoCore"]),
+        .testTarget(name: "DragLingoCoreTests", dependencies: ["DragLingoCore"]),
+        .testTarget(name: "DragLingoTests", dependencies: ["DragLingo"]),
     ],
     swiftLanguageModes: [.v5]
 )

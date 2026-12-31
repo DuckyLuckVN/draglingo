@@ -1,10 +1,24 @@
-# EzTranslate
+<img src="Resources/Logo.png" width="128" alt="">
+
+# DragLingo
 
 macOS menu bar app: press **⌥⇧T**, drag over any text on screen, read the translation.
 English ↔ Vietnamese, direction auto-detected. Free, offline, no API key by default: text
 recognition and translation both run on your Mac. Google Gemini is an optional extra.
 
-## Requirements
+## Install
+
+Needs a Mac with an Apple chip and macOS 26 or newer.
+
+1. Download the DMG from the [latest release](https://github.com/DuckyLuckVN/draglingo/releases/latest), open it, and drag DragLingo to Applications.
+2. Open it. macOS blocks it the first time, because the app is not registered with Apple: go to
+   System Settings → Privacy & Security and click **Open Anyway**.
+3. Press **⌥⇧T**, allow **Screen Recording**, then quit and reopen the app.
+
+After an update macOS may ask for Screen Recording again. If the switch is already on but the app
+still asks, remove DragLingo from that list and add it back.
+
+## Requirements to build
 
 - macOS 26+, Xcode (to build)
 - English and Vietnamese in System Settings → General → Language & Region → Translation Languages
@@ -13,7 +27,7 @@ recognition and translation both run on your Mac. Google Gemini is an optional e
 
 ```sh
 ./scripts/build-app.sh
-open build/EzTranslate.app
+open build/DragLingo.app
 ```
 
 The first time you press ⌥⇧T, macOS asks for **Screen Recording** permission. Turn it
@@ -27,7 +41,7 @@ so the permission survives rebuilds. To create one: Keychain Access → Certific
 Create a Certificate, type "Code Signing".
 
 Without it the app is ad-hoc signed and every rebuild loses the permission. If the switch is
-on but the app still asks, quit it, run `tccutil reset ScreenCapture local.eztranslate`, and
+on but the app still asks, quit it, run `tccutil reset ScreenCapture io.github.duckyluckvn.draglingo`, and
 allow it again.
 
 ## Use
@@ -87,22 +101,33 @@ fails, Apple Translate is used and the result shows a warning icon.
 
 **Gemini key:** choosing Google Gemini asks for your own key from <https://aistudio.google.com/apikey>
 and switches only once Google accepts it. The key is saved in
-`~/Library/Application Support/EzTranslate/gemini-key.json`, never in this project or the app. Only
+`~/Library/Application Support/DragLingo/gemini-key.json`, never in this project or the app. Only
 your Mac account can open that file, but other programs you run can read it. To prevent that, turn on
 **Ask for Touch ID or password**: the key is then encrypted by the Mac's Secure Enclave and unlocked
 once each time the app is opened. Settings also shows the key's last four characters, with Check,
-Replace and Delete. Versions before 0.12 used the login keychain; the key is moved on first launch,
-and macOS may ask for your password one last time.
+Replace and Delete.
 
 On the free tier Google may use the text to improve its
 products and human reviewers may read it, so don't use it for private or work text. Without
 billing set up, going over the free limit gives an error, not a charge.
 
+## Release
+
+1. Raise `CFBundleShortVersionString` in `Resources/Info.plist` and push.
+2. On GitHub: **Actions → Release → Run workflow**. Pushing a matching tag (`v0.12.0`) works too.
+
+GitHub builds the DMG and publishes it on the Releases page. `./scripts/make-dmg.sh` makes the same
+file locally in `build/`.
+
 ## Develop
 
 `swift test` runs the tests (needs both translation languages installed).
 
-- `Sources/EzTranslateCore`: text recognition, line joining, language detection, translation, in-place layout and colors
-- `Sources/EzTranslate`: shortcut, area selection, in-place and text views, settings
+- `Sources/DragLingoCore`: text recognition, line joining, language detection, translation, in-place layout and colors
+- `Sources/DragLingo`: shortcut, area selection, in-place and text views, settings
 - `Translator.swift` picks the engine; each engine has its own file; `Glossary.swift` lists the app labels
-- `swift scripts/make-icon.swift` regenerates the app icon
+- `swift scripts/make-icon.swift` regenerates the app icon, menu bar icon and logo
+
+## License
+
+[MIT](LICENSE)

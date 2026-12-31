@@ -1,0 +1,39 @@
+# Publishes the version in Resources/Info.plist as a GitHub release with a DMG.
+# Start it from the Actions tab (Run workflow), or push a tag such as v0.12.0.
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the version
+        run: |
+          tag="v$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match $tag in Resources/Info.plist"; exit 1
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::$tag is already released. Raise the version in Resources/Info.plist first."; exit 1
+          fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      # The other tests need translation languages, a screen or a Secure Enclave, which GitHub's Macs lack.
+      - name: Test
+        run: swift test --filter '(Direction|TextLayout|Lens|Engine)Tests\.swift'
+      - name: Build
+        run: ./scripts/make-dmg.sh
+      - name: Publish
+        run: gh release create "$TAG" build/*.dmg --target "$GITHUB_SHA" --title "DragLingo $TAG" --generate-notes

@@ -1,0 +1,113 @@
+import AppKit
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var statusItem: NSStatusItem?
+    private let settings = AppSettings(geminiKey: KeyFile())
+    private var shortcut: ShortcutController?
+    private let results = ResultPanels()
+    private var closePinnedItem: NSMenuItem?
+    private var settingsWindow: SettingsWindow?
+    private var isCapturing = false
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let shortcut = ShortcutController(settings: settings) { [weak self] in self?.translateArea() }
+        self.shortcut = shortcut
+
+        let menu = NSMenu()
+        menu.delegate = self
+        menu.addItem(withTitle: "Translate Area", action: #selector(translateArea), keyEquivalent: "").target = self
+        let closePinned = menu.addItem(withTitle: "Close All Pinned", action: #selector(closePinned), keyEquivalent: "")
+        closePinned.target = self
+        closePinnedItem = closePinned
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit DragLingo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let icon = NSImage(named: "MenuBarIcon") ?? NSImage(systemSymbolName: "translate", accessibilityDescription: nil)
+        icon?.isTemplate = true
+        icon?.accessibilityDescription = "DragLingo"
+        item.button?.image = icon
+        item.menu = menu
+        statusItem = item
+
+        if let problem = shortcut.problem {
+            alert("Shortcut unavailable", "\(problem). Choose another one in Settings, or use the menu bar icon.")
+        }
+    }
+
+    /// Shows the current shortcut next to Translate Area.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        closePinnedItem?.isHidden = !results.hasPinned
+        let key = settings.shortcut.key
+        menu.items.first?.keyEquivalent = key.count == 1 ? key.lowercased() : ""
+        menu.items.first?.keyEquivalentModifierMask = settings.shortcut.menuModifiers
+    }
+
+    @objc private func closePinned() { results.closePinned() }
+
+    @objc private func openSettings() {
+        guard let shortcut else { return }
+        let window = settingsWindow ?? SettingsWindow(settings: settings, shortcut: shortcut)
+        settingsWindow = window
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func translateArea() {
+        guard !isCapturing else { return }
+        // Without permission macOS captures only the wallpaper, so stop early.
+        guard CGPreflightScreenCaptureAccess() else {
+            CGRequestScreenCaptureAccess()
+            alert("Allow DragLingo to read your screen",
+                  "Turn on DragLingo under Screen Recording, then quit and reopen it. Your screen never leaves this Mac.",
+                  settings: .screenRecording)
+            return
+        }
+        results.closeUnpinned()
+        isCapturing = true
+        Task {
+            defer { isCapturing = false }
+            do {
+                let capture: Capture
+                switch try await AreaSelector().select(pins: results) {
+                case .area(let area): capture = area
+                case .pin(let panel): return panel.restore()
+                case nil: return
+                }
+                let model = ResultModel(capture: capture, settings: settings)
+                model.setUpGemini = { [weak self] in
+                    self?.results.closeUnpinned()
+                    self?.openSettings()
+                    self?.settingsWindow?.setUpGemini()
+                }
+                results.show(model)
+            } catch {
+                alert("Couldn’t capture the screen", error.localizedDescription)
+            }
+        }
+    }
+
+    private func alert(_ title: String, _ text: String, settings: SystemSettings? = nil) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        if settings != nil {
+            alert.addButton(withTitle: "Open Settings")
+            alert.addButton(withTitle: "Not Now")
+        }
+        NSApp.activate()
+        if alert.runModal() == .alertFirstButtonReturn { settings?.open() }
+    }
+}
+
+MainActor.assumeIsolated {
+    let app = NSApplication.shared
+    let delegate = AppDelegate()
+    app.delegate = delegate
+    app.setActivationPolicy(.accessory)
+    // The app only holds its delegate weakly.
+    withExtendedLifetime(delegate) { app.run() }
+}
