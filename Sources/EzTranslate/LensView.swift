@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The captured area with translations painted over the original text, plus a toolbar.
 struct LensView: View {
-    static let toolbarSize = CGSize(width: 558, height: 44)
+    static let toolbarSize = CGSize(width: 580, height: 44)
 
     let model: ResultModel
     /// Both relative to the window, top-left origin.
@@ -15,14 +15,13 @@ struct LensView: View {
             LensPicture(model: model)
                 .frame(width: canvas.width, height: canvas.height)
                 .clipShape(.rect(cornerRadius: 6))
-                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(model.isPinned ? Color.brand : .white.opacity(0.35), lineWidth: model.isPinned ? 1.5 : 1) }
+                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(model.isPinned ? Color.brand : .white.opacity(0.35), lineWidth: model.isPinned ? 1.5 : 1).allowsHitTesting(false) }
                 .shadow(color: .black.opacity(0.35), radius: 10, y: 3)
                 .offset(x: canvas.minX, y: canvas.minY)
             controls
                 .frame(width: toolbar.width, height: toolbar.height)
+                .background { DragArea() }
                 .glassEffect(.regular.tint(Color(nsColor: .windowBackgroundColor).opacity(0.7)), in: .capsule)
-                .contentShape(.capsule)
-                .gesture(WindowDragGesture())
                 .opacity(model.showsToolbar ? 1 : 0)
                 .allowsHitTesting(model.showsToolbar)
                 .animation(.easeOut(duration: 0.15), value: model.showsToolbar)
@@ -33,6 +32,7 @@ struct LensView: View {
 
     private var controls: some View {
         HStack(spacing: 4) {
+            DragGrip()
             LanguageBar(model: model)
             Spacer(minLength: 4)
             if model.phase == .working {
@@ -47,7 +47,7 @@ struct LensView: View {
             MinimizeButton(model: model)
             CloseButton(model: model)
         }
-        .padding(.leading, 14).padding(.trailing, 8)
+        .padding(.leading, 12).padding(.trailing, 8)
     }
 }
 
@@ -60,6 +60,7 @@ struct LensPicture: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Image(decorative: model.capture.image, scale: 1).resizable()
+            if !isPreview { DragArea() }
             if model.phase == .working {
                 Color.black.opacity(0.25)
             } else if isPreview || !model.showsOriginal {
@@ -78,19 +79,30 @@ private struct PatchView: View {
     var body: some View {
         let rect = patch.placement.rect
         let text = NSColor(Color(patch.colors.text)), background = NSColor(Color(patch.colors.background))
+        let font = patch.style.font(size: patch.placement.fontSize)
         Group {
             if isPreview {
-                Text(patch.text).font(.system(size: patch.placement.fontSize)).foregroundStyle(Color(text))
+                Text(patch.text).font(Font(font)).foregroundStyle(Color(text)).multilineTextAlignment(alignment.text)
             } else {
                 // Inverted highlight, so it is visible on any background.
-                SelectableText(text: patch.text, font: .systemFont(ofSize: patch.placement.fontSize), color: text,
+                SelectableText(text: patch.text, font: font, color: text, alignment: alignment.native,
                                highlight: (background: text, text: background))
             }
         }
-            .frame(width: rect.width, height: rect.height, alignment: .leading)
+            .frame(width: rect.width, height: rect.height, alignment: alignment.frame)
             .padding(2)
             .background(Color(patch.colors.background), in: .rect(cornerRadius: 3))
             .offset(x: rect.minX - 2, y: rect.minY - 2)
+    }
+}
+
+private extension PatchView {
+    var alignment: (frame: Alignment, text: TextAlignment, native: NSTextAlignment) {
+        switch patch.style.alignment {
+        case .left: (.leading, .leading, .left)
+        case .center: (.center, .center, .center)
+        case .right: (.trailing, .trailing, .right)
+        }
     }
 }
 

@@ -18,9 +18,12 @@ final class ResultModel {
         let text: String
         let placement: LensPlacement
         let colors: TextColors
+        let style: TextStyle
     }
 
     let capture: Capture
+    /// Fixed when the result opens, so changing the setting never moves it.
+    let toolbarPosition: ToolbarPosition
     private(set) var phase = Phase.working { didSet { onLayoutChange?() } }
     private(set) var direction = Direction.englishToVietnamese
     private(set) var original = ""
@@ -60,6 +63,7 @@ final class ResultModel {
     @ObservationIgnored private var blocks: [TextBlock] = []
     @ObservationIgnored private var colors: [TextColors] = []
     @ObservationIgnored private var clearAreas: [CGRect] = []
+    @ObservationIgnored private var styles: [TextStyle] = []
     @ObservationIgnored private var task: Task<Void, Never>?
 
     init(capture: Capture, settings: AppSettings, pasteboard: NSPasteboard = .general) {
@@ -67,6 +71,7 @@ final class ResultModel {
         self.settings = settings
         self.pasteboard = pasteboard
         mode = settings.startMode
+        toolbarPosition = settings.toolbarPosition
     }
 
     func start() {
@@ -77,9 +82,10 @@ final class ResultModel {
                 phase = .failed(title: "No text found", detail: "Try a slightly larger area around the text.", settings: nil)
                 return
             }
-            (colors, clearAreas) = await Task.detached(priority: .userInitiated) { [blocks] in
+            (colors, clearAreas, styles) = await Task.detached(priority: .userInitiated) { [blocks] in
                 let colors = blocks.map { TextColors.sample(image, in: $0.box) }
-                return (colors, zip(blocks, colors).map { TextColors.clearArea(image, around: $0.box, background: $1.background) })
+                return (colors, zip(blocks, colors).map { TextColors.clearArea(image, around: $0.box, background: $1.background) },
+                        zip(blocks, colors).map { TextStyle.detect($0, in: image, colors: $1) })
             }.value
             original = blocks.map(\.text).joined(separator: "\n")
             direction = settings.translateTo.direction ?? Direction.detect(original)
@@ -152,8 +158,8 @@ final class ResultModel {
         }
         let placements = LensLayout.place(
             texts, over: blocks.map { points($0.box) }, lineHeights: blocks.map { $0.lineHeight / scale },
-            within: clearAreas.map(points), in: capture.frame.size)
-        patches = zip(texts, zip(placements, colors)).map { Patch(text: $0, placement: $1.0, colors: $1.1) }
+            within: clearAreas.map(points), styles: styles, in: capture.frame.size)
+        patches = texts.indices.map { Patch(text: texts[$0], placement: placements[$0], colors: colors[$0], style: styles[$0]) }
         phase = .translated
         if settings.copiesAutomatically { copy() }
     }

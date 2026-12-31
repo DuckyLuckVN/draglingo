@@ -1,6 +1,16 @@
 import EzTranslateCore
 import SwiftUI
 
+/// Shows that the bar can be dragged; the area behind it does the work.
+struct DragGrip: View {
+    var body: some View {
+        Image(systemName: "circle.grid.2x2.fill").font(.system(size: 11)).foregroundStyle(.secondary)
+            .padding(.trailing, 6)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 struct LanguageBar: View {
     let model: ResultModel
 

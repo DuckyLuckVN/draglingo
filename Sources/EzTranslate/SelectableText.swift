@@ -6,6 +6,7 @@ struct SelectableText: NSViewRepresentable {
     let font: NSFont
     var color = NSColor.labelColor
     var lineSpacing: CGFloat = 0
+    var alignment = NSTextAlignment.natural
     /// Highlight color; nil uses the system one.
     var highlight: (background: NSColor, text: NSColor)?
 
@@ -24,6 +25,7 @@ struct SelectableText: NSViewRepresentable {
     func updateNSView(_ view: TextView, context: Context) {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = lineSpacing
+        paragraph.alignment = alignment
         let content = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: paragraph])
         // Replacing the text would drop the user's selection.
         if view.textStorage?.isEqual(to: content) == false { view.textStorage?.setAttributedString(content) }

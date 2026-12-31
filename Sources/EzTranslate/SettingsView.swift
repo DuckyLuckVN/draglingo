@@ -48,6 +48,15 @@ struct SettingsView: View {
                     Text("In place").tag(OpenIn.lens)
                     Text("As text").tag(OpenIn.text)
                 }
+                Picker("Toolbar position", selection: $settings.toolbarPosition) {
+                    Text("Top left").tag(ToolbarPosition.topLeft)
+                    Text("Top center").tag(ToolbarPosition.topCenter)
+                    Text("Top right").tag(ToolbarPosition.topRight)
+                    Divider()
+                    Text("Bottom left").tag(ToolbarPosition.bottomLeft)
+                    Text("Bottom center").tag(ToolbarPosition.bottomCenter)
+                    Text("Bottom right").tag(ToolbarPosition.bottomRight)
+                }
                 Toggle(isOn: $settings.copiesAutomatically) {
                     Text("Copy translation automatically")
                     Text("Replaces what is on your clipboard")

@@ -86,7 +86,7 @@ public struct TextColors: Equatable, Sendable {
 }
 
 /// Part of an image as sRGB pixels, top row first.
-private struct Pixels {
+struct Pixels {
     let width: Int
     let height: Int
     private var bytes: [UInt8]

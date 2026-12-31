@@ -123,7 +123,7 @@ final class ResultPanel: NSPanel {
 
     private func showLens() {
         let area = model.capture.frame
-        let toolbar = Attachment.frame(size: LensView.toolbarSize, near: area, in: model.capture.visibleFrame)
+        let toolbar = Attachment.frame(size: LensView.toolbarSize, near: area, in: model.capture.visibleFrame, at: model.toolbarPosition)
         let window = area.union(toolbar).insetBy(dx: -Self.margin, dy: -Self.margin)
         func local(_ rect: CGRect) -> CGRect {
             CGRect(x: rect.minX - window.minX, y: window.maxY - rect.maxY, width: rect.width, height: rect.height)

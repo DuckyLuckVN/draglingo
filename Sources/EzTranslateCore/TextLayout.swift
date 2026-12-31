@@ -16,11 +16,14 @@ public struct TextBlock: Equatable, Sendable {
     public internal(set) var text: String
     public internal(set) var box: CGRect
     public let lineHeight: CGFloat
+    /// The visual lines it was joined from.
+    public internal(set) var lines: [TextLine]
 
     init(_ line: TextLine) {
         text = line.text
         box = line.box
         lineHeight = line.box.height
+        lines = [line]
     }
 }
 
@@ -31,6 +34,7 @@ public enum TextLayout {
         for (index, line) in lines.enumerated() {
             if index > 0, isWrapped(from: lines[index - 1], to: line, in: lines) {
                 result[result.count - 1].text += " " + line.text
+                result[result.count - 1].lines.append(line)
                 result[result.count - 1].box = result[result.count - 1].box.union(line.box)
             } else {
                 result.append(TextBlock(line))

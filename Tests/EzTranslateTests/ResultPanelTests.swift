@@ -249,4 +249,27 @@ struct ResultPanelTests {
         view.mouseUp(with: mouse(.leftMouseUp, 1100, 450))
         #expect(areas == [NSRect(x: 700, y: 350, width: 400, height: 100)])
     }
+
+    @Test(arguments: [ResultModel.Mode.lens, .text])
+    func emptySpaceMovesTheResultButTextDoesNot(mode: ResultModel.Mode) async throws {
+        let (panel, _) = try await makePanel(mode)
+        defer { panel.close() }
+        let content = try #require(panel.contentView)
+        let text = try #require(textViews(in: content).first)
+        let onText = text.convert(NSPoint(x: 10, y: text.bounds.midY), to: nil)
+        #expect(content.hitTest(onText) === text)
+
+        // Just below the text: picture in one view, card padding in the other.
+        let empty = text.convert(NSPoint(x: 10, y: text.bounds.maxY + 8), to: nil)
+        let area = try #require(content.hitTest(empty) as? DragView)
+        func mouse(_ type: NSEvent.EventType, _ point: NSPoint) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
+                               context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        let start = panel.frame
+        area.mouseDown(with: mouse(.leftMouseDown, empty))
+        area.mouseDragged(with: mouse(.leftMouseDragged, NSPoint(x: empty.x + 40, y: empty.y - 25)))
+        area.mouseUp(with: mouse(.leftMouseUp, empty))
+        #expect(panel.frame == start.offsetBy(dx: 40, dy: -25))
+    }
 }

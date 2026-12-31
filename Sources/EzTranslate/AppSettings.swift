@@ -32,6 +32,7 @@ final class AppSettings {
     var translator: TranslatorChoice { didSet { defaults.set(translator.rawValue, forKey: "translator") } }
     var translateTo: TranslateTo { didSet { defaults.set(translateTo.rawValue, forKey: "translateTo") } }
     var openIn: OpenIn { didSet { defaults.set(openIn.rawValue, forKey: "openIn") } }
+    var toolbarPosition: ToolbarPosition { didSet { defaults.set(toolbarPosition.rawValue, forKey: "toolbarPosition") } }
     var copiesAutomatically: Bool { didSet { defaults.set(copiesAutomatically, forKey: "copiesAutomatically") } }
     var lastMode: ResultModel.Mode { didSet { defaults.set(lastMode.rawValue, forKey: "mode") } }
 
@@ -80,6 +81,7 @@ final class AppSettings {
         translator = defaults.string(forKey: "translator").flatMap(TranslatorChoice.init) ?? .apple
         translateTo = defaults.string(forKey: "translateTo").flatMap(TranslateTo.init) ?? .automatic
         openIn = defaults.string(forKey: "openIn").flatMap(OpenIn.init) ?? .lastUsed
+        toolbarPosition = defaults.string(forKey: "toolbarPosition").flatMap(ToolbarPosition.init) ?? .topRight
         copiesAutomatically = defaults.bool(forKey: "copiesAutomatically")
         lastMode = defaults.string(forKey: "mode").flatMap(ResultModel.Mode.init) ?? .lens
     }

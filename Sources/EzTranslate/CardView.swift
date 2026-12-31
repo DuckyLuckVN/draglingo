@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The translation as readable text. Sizes itself to its content.
 struct CardView: View {
-    static let width: CGFloat = 558
+    static let width: CGFloat = 580
     private static let maxTextHeight: CGFloat = 320
 
     let model: ResultModel
@@ -28,6 +28,7 @@ struct CardView: View {
     private var result: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 4) {
+                DragGrip()
                 LanguageBar(model: model)
                 Spacer()
                 if let notice = model.notice { NoticeButton(notice: notice, setUpGemini: model.needsGeminiKey ? model.setUpGemini : nil) }
@@ -40,8 +41,6 @@ struct CardView: View {
                 CloseButton(model: model)
             }
             .padding(.trailing, -8)
-            .contentShape(.rect)
-            .gesture(WindowDragGesture())
 
             if model.phase == .working {
                 Text("Translating this text for you now").font(.title3).redacted(reason: .placeholder)
@@ -57,6 +56,7 @@ struct CardView: View {
             }
         }
         .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 16)
+        .background { DragArea() }
     }
 
     private func failure(_ title: String, _ detail: String, _ settings: SystemSettings?) -> some View {

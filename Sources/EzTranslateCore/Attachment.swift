@@ -1,15 +1,30 @@
 import CoreGraphics
 
+/// Where the toolbar goes, next to the selected area.
+public enum ToolbarPosition: String, CaseIterable, Sendable {
+    case topLeft, topCenter, topRight, bottomLeft, bottomCenter, bottomRight
+
+    var isTop: Bool { [.topLeft, .topCenter, .topRight].contains(self) }
+}
+
 public enum Attachment {
-    /// Places a toolbar or card next to the selection: below, else above, else inside it.
+    /// Places a toolbar or card next to the selection: on the chosen side, else the other, else inside it.
     /// All in screen coordinates (bottom-left origin).
-    public static func frame(size: CGSize, near selection: CGRect, in visible: CGRect, gap: CGFloat = 10) -> CGRect {
-        let x = max(visible.minX + gap, min(selection.midX - size.width / 2, visible.maxX - gap - size.width))
-        let below = selection.minY - gap - size.height
-        let above = selection.maxY + gap
-        let y = if below >= visible.minY { below }
-            else if above + size.height <= visible.maxY { above }
-            else { max(selection.minY, visible.minY) + gap }
+    public static func frame(size: CGSize, near selection: CGRect, in visible: CGRect, at position: ToolbarPosition = .bottomCenter,
+                             gap: CGFloat = 10) -> CGRect {
+        let wantedX = switch position {
+        case .topLeft, .bottomLeft: selection.minX
+        case .topCenter, .bottomCenter: selection.midX - size.width / 2
+        case .topRight, .bottomRight: selection.maxX - size.width
+        }
+        let x = max(visible.minX + gap, min(wantedX, visible.maxX - gap - size.width))
+        let below = selection.minY - gap - size.height, above = selection.maxY + gap
+        let fitsBelow = below >= visible.minY, fitsAbove = above + size.height <= visible.maxY
+        let y = if position.isTop {
+            fitsAbove ? above : fitsBelow ? below : min(selection.maxY, visible.maxY) - gap - size.height
+        } else {
+            fitsBelow ? below : fitsAbove ? above : max(selection.minY, visible.minY) + gap
+        }
         return CGRect(x: x, y: min(y, visible.maxY - size.height), width: size.width, height: size.height)
     }
 

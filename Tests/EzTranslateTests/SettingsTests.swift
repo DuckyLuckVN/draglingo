@@ -13,6 +13,7 @@ struct SettingsTests {
         #expect(settings.engine == .apple)
         #expect(settings.translateTo.direction == nil)
         #expect(settings.startMode == .lens)
+        #expect(settings.toolbarPosition == .topRight)
         #expect(!settings.copiesAutomatically)
     }
 
@@ -23,6 +24,7 @@ struct SettingsTests {
         settings.translator = .gemini
         settings.translateTo = .english
         settings.openIn = .text
+        settings.toolbarPosition = .bottomLeft
         settings.copiesAutomatically = true
         settings.lastMode = .text
 
@@ -31,6 +33,7 @@ struct SettingsTests {
         #expect(reloaded.translator == .gemini)
         #expect(reloaded.translateTo == .english)
         #expect(reloaded.openIn == .text)
+        #expect(reloaded.toolbarPosition == .bottomLeft)
         #expect(reloaded.copiesAutomatically)
         #expect(reloaded.lastMode == .text)
     }

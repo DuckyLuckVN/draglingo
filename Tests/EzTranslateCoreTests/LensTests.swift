@@ -7,7 +7,7 @@ private let everywhere = CGRect(origin: .zero, size: canvas)
 
 @Test func shortTranslationStaysInPlace() {
     let box = CGRect(x: 20, y: 20, width: 200, height: 20)
-    let placed = LensLayout.place(["Lưu"], over: [box], lineHeights: [20], within: [everywhere], in: canvas)[0]
+    let placed = LensLayout.place(["Lưu"], over: [box], lineHeights: [20], within: [everywhere], styles: [TextStyle()], in: canvas)[0]
     #expect(placed.rect.origin == box.origin)
     #expect(placed.rect.width == box.width)
     #expect(placed.fontSize > 14)
@@ -17,7 +17,7 @@ private let everywhere = CGRect(origin: .zero, size: canvas)
     let boxes = [CGRect(x: 20, y: 20, width: 60, height: 16), CGRect(x: 200, y: 20, width: 60, height: 16),
                  CGRect(x: 20, y: 60, width: 60, height: 16)]
     let long = "Một bản dịch dài hơn rất nhiều so với văn bản gốc"
-    let placed = LensLayout.place([long, long, long], over: boxes, lineHeights: [16, 16, 16], within: [everywhere, everywhere, everywhere], in: canvas).map(\.rect)
+    let placed = LensLayout.place([long, long, long], over: boxes, lineHeights: [16, 16, 16], within: [everywhere, everywhere, everywhere], styles: Array(repeating: TextStyle(), count: 3), in: canvas).map(\.rect)
     for (i, rect) in placed.enumerated() {
         #expect(CGRect(origin: .zero, size: canvas).contains(rect))
         for other in placed[(i + 1)...] { #expect(!rect.intersects(other)) }
@@ -63,7 +63,7 @@ private let everywhere = CGRect(origin: .zero, size: canvas)
 @Test func translationStaysInsideClearArea() {
     let clear = CGRect(x: 60, y: 40, width: 120, height: 28)
     let placed = LensLayout.place(["Chọn một kế hoạch dài hơn"], over: [CGRect(x: 60, y: 40, width: 80, height: 18)],
-                                  lineHeights: [18], within: [clear], in: canvas)[0]
+                                  lineHeights: [18], within: [clear], styles: [TextStyle(isBold: true)], in: canvas)[0]
     #expect(clear.contains(placed.rect))
 }
 
@@ -71,7 +71,7 @@ private let everywhere = CGRect(origin: .zero, size: canvas)
     let boxes = [CGRect(x: 20, y: 20, width: 80, height: 17), CGRect(x: 20, y: 60, width: 66, height: 20),
                  CGRect(x: 20, y: 100, width: 50, height: 18), CGRect(x: 20, y: 150, width: 250, height: 32)]
     let sizes = LensLayout.place(["Tin nhắn của bạn", "Cài đặt", "Lưu", "Tiêu đề"], over: boxes, lineHeights: boxes.map(\.height),
-                                 within: Array(repeating: everywhere, count: 4), in: canvas).map(\.fontSize)
+                                 within: Array(repeating: everywhere, count: 4), styles: Array(repeating: TextStyle(), count: 4), in: canvas).map(\.fontSize)
     #expect(Set(sizes[0...2]).count == 1)
     #expect(sizes[3] > sizes[0])
 }
@@ -85,4 +85,21 @@ private let everywhere = CGRect(origin: .zero, size: canvas)
             #expect(!hint.contains(CGPoint(x: x, y: y)))
         }
     }
+}
+
+@Test func toolbarGoesWhereAskedOrToTheOtherSide() {
+    let screen = CGRect(x: 0, y: 0, width: 1000, height: 800), size = CGSize(width: 200, height: 40)
+    let middle = CGRect(x: 300, y: 300, width: 400, height: 200)
+    let expected: [ToolbarPosition: CGPoint] = [
+        .topLeft: CGPoint(x: 300, y: 510), .topCenter: CGPoint(x: 400, y: 510), .topRight: CGPoint(x: 500, y: 510),
+        .bottomLeft: CGPoint(x: 300, y: 250), .bottomCenter: CGPoint(x: 400, y: 250), .bottomRight: CGPoint(x: 500, y: 250),
+    ]
+    for position in ToolbarPosition.allCases {
+        #expect(Attachment.frame(size: size, near: middle, in: screen, at: position).origin == expected[position])
+        for selection in [screen, CGRect(x: 0, y: 700, width: 60, height: 100), CGRect(x: 950, y: 0, width: 50, height: 60)] {
+            #expect(screen.contains(Attachment.frame(size: size, near: selection, in: screen, at: position)))
+        }
+    }
+    let atTop = CGRect(x: 300, y: 700, width: 400, height: 100)
+    #expect(Attachment.frame(size: size, near: atTop, in: screen, at: .topRight).maxY < atTop.minY)
 }

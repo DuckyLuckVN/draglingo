@@ -35,7 +35,8 @@ allow it again.
 Press **⌥⇧T** (or menu bar icon → Translate Area) and drag over some text.
 A hint follows the pointer until you start. `Esc` or a right-click cancels.
 
-- **In place** (default): the translation is painted over the original text.
+- **In place** (default): the translation is painted over the original text, matching its
+  color, size, bold, italic and alignment. Style is judged per paragraph, not per word.
 - **As text**: a card with the full text, easier for selecting across paragraphs.
 
 In both views:
@@ -45,7 +46,7 @@ In both views:
   more. In place, a selection stays within one paragraph, and the original side is a picture.
 - `⌘C` copies the selection, or everything on the side being shown when nothing is selected.
 
-- Drag the toolbar to move the result.
+- Drag the toolbar, or any spot without text, to move the result.
 - **Pin** (or `P`) keeps it on screen, above other windows, while you translate more. Pin as many
   as you like. In place, the toolbar hides until the pointer is over the result. A pin stays at
   its place on the screen, so it does not follow scrolling, and pins are gone when the app quits.
@@ -67,6 +68,8 @@ Menu bar icon → Settings… (`⌘,`):
 - **Translator**: see below
 - **Translate**: detect the language, or always translate to Vietnamese or English
 - **Open results**: in the last used view, in place, or as text
+- **Toolbar position**: above or below the selected area, at the left, center or right. It uses the
+  other side when there is no room.
 - **Copy translation automatically** (off by default)
 - Status of the Screen Recording permission and the translation languages
 
