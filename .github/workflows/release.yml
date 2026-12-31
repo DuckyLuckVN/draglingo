@@ -19,7 +19,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check the version
         run: |
           tag="v$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
@@ -33,7 +33,30 @@ jobs:
       # The other tests need translation languages, a screen or a Secure Enclave, which GitHub's Macs lack.
       - name: Test
         run: swift test --filter '(Direction|TextLayout|Lens|Engine)Tests\.swift'
+      # The same certificate every time, so macOS keeps the Screen Recording permission after an update.
+      - name: Load the signing certificate
+        env:
+          CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE }}
+          PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$CERTIFICATE" ]; then
+            echo "::warning::No signing certificate, so users must allow Screen Recording again after updating."; exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(uuidgen)
+          echo "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -t 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          echo "SIGNING_IDENTITY=DragLingo Release" >> "$GITHUB_ENV"
       - name: Build
-        run: ./scripts/make-dmg.sh
+        run: |
+          ./scripts/make-dmg.sh
+          codesign --verify --strict build/DragLingo.app
+          codesign -d -r- build/DragLingo.app
       - name: Publish
         run: gh release create "$TAG" build/*.dmg --target "$GITHUB_SHA" --title "DragLingo $TAG" --generate-notes

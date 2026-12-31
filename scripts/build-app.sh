@@ -14,7 +14,10 @@ strip -S "$app/Contents/MacOS/DragLingo"
 
 # A stable certificate keeps the Screen Recording permission across rebuilds.
 # Without it, fall back to ad-hoc signing ("-"), which loses it every time.
-identity="EzTranslate Local Signing"
-security find-certificate -c "$identity" >/dev/null 2>&1 || identity=-
+identity=${SIGNING_IDENTITY:-EzTranslate Local Signing}
+if ! security find-certificate -c "$identity" >/dev/null 2>&1; then
+  [ -z "${SIGNING_IDENTITY:-}" ] || { echo "Certificate not found: $identity" >&2; exit 1; }
+  identity=-
+fi
 codesign --force --sign "$identity" "$app"
 echo "Built $app"

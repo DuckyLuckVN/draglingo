@@ -31,6 +31,10 @@ allow it again.
 1. Raise `CFBundleShortVersionString` in `Resources/Info.plist` and push.
 2. On GitHub: **Actions → Release → Run workflow**. Pushing a matching tag (`v0.12.0`) works too.
 
+Releases are signed with a self-signed certificate named `DragLingo Release`, kept only in the
+repository secrets `SIGNING_CERTIFICATE` (base64 p12) and `SIGNING_PASSWORD`. If it is replaced, users
+must allow Screen Recording again once.
+
 GitHub builds the DMG and publishes it on the Releases page. `./scripts/make-dmg.sh` makes the same
 file locally in `build/`.
 
