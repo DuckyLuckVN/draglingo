@@ -2,9 +2,13 @@
 
 # DragLingo
 
-macOS menu bar app: press **⌥⇧T**, drag over any text on screen, read the translation.
-English ↔ Vietnamese, direction auto-detected. Free, offline, no API key by default: text
-recognition and translation both run on your Mac. Google Gemini is an optional extra.
+**Drag over any text. See it translated.**
+
+![Press the shortcut, drag over text, and the translation replaces it](Resources/Demo.gif)
+
+- **Free.** No account.
+- **Private.** Works offline, on your Mac, unless you turn on Google Gemini.
+- **English ↔ Vietnamese**, detected for you.
 
 ## Install
 
