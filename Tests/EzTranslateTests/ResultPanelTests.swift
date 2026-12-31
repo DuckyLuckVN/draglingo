@@ -8,7 +8,7 @@ import Testing
 struct ResultPanelTests {
     private let pasteboard = NSPasteboard.withUniqueName()
     private let settings = AppSettings(defaults: UserDefaults(suiteName: "test.\(UUID().uuidString)")!,
-                                       geminiKey: MemoryStore())
+                                       geminiKey: .temporary())
 
     /// Shows a finished translation of "Good morning", away from the visible screen.
     private func makePanel(_ mode: ResultModel.Mode? = nil) async throws -> (ResultPanel, ResultModel) {

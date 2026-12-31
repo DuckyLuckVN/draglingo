@@ -41,7 +41,7 @@ final class GeminiSetup {
             }
             guard !Task.isCancelled else { return }
             isChecking = false
-            if problem == nil, !settings.saveGeminiKey(newKey) { problem = "Could not save the key to your Keychain." }
+            if problem == nil, !settings.saveGeminiKey(newKey) { problem = "Could not save the key on this Mac." }
             self.problem = problem
             guard problem == nil else { return }
             settings.translator = .gemini
@@ -71,7 +71,7 @@ struct GeminiSetupView: View {
             step(1, "Get your free key", "Sign in, click “Create API key”, then copy it. You don’t need to set up billing.") {
                 Link("Open Google AI Studio", destination: URL(string: "https://aistudio.google.com/apikey")!)
             }
-            step(2, "Paste it here", "It is stored only in this Mac’s Keychain.") {
+            step(2, "Paste it here", "It is saved only on this Mac. You can protect it with Touch ID or your password in Settings.") {
                 SecureField("Gemini key", text: $setup.key, prompt: Text("Gemini key"))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)

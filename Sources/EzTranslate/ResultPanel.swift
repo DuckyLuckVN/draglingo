@@ -97,7 +97,8 @@ final class ResultPanel: NSPanel {
     }
 
     func clickedOutside() {
-        if !isPinned { close() }
+        // Clicking OK in the password dialog also counts as outside.
+        if !isPinned, !model.isUnlockingKey { close() }
     }
 
     func setHovered(_ isHovered: Bool) {

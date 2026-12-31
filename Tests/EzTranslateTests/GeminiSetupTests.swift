@@ -3,17 +3,17 @@ import Foundation
 import Testing
 @testable import EzTranslate
 
-/// Stands in for the keychain.
-final class MemoryStore: SecretStore {
-    private var secret: String?
-    init(_ secret: String? = nil) { self.secret = secret }
-    func read() -> String? { secret }
-    func write(_ secret: String?) -> Bool { self.secret = secret; return true }
+extension KeyFile {
+    /// Away from the user's real key. Without `asks` the enclave decrypts on its own.
+    static func temporary(_ url: URL = .temporaryDirectory.appending(path: "EzTranslateTests-\(UUID().uuidString)/key.json"),
+                          asks: Bool = false) -> KeyFile {
+        KeyFile(url: url, access: asks ? [.privateKeyUsage, .userPresence] : .privateKeyUsage, mayAsk: false)
+    }
 }
 
 @MainActor
 struct GeminiSetupTests {
-    private let settings = AppSettings(defaults: UserDefaults(suiteName: "test.\(UUID().uuidString)")!, geminiKey: MemoryStore())
+    private let settings = AppSettings(defaults: UserDefaults(suiteName: "test.\(UUID().uuidString)")!, geminiKey: .temporary())
 
     @Test func acceptedKeyIsSavedAndUsed() async {
         var finished = false
@@ -21,8 +21,8 @@ struct GeminiSetupTests {
         setup.key = "  my-long-key-1234\n"
         await setup.submit()?.value
         #expect(finished)
-        #expect(settings.engine == .gemini(key: "my-long-key-1234"))
-        #expect(settings.geminiKeyHint == "••••1234")
+        #expect(await settings.engine() == .gemini(key: "my-long-key-1234"))
+        #expect(settings.geminiKey.hint == "••••1234")
         #expect(setup.key.isEmpty)
     }
 
@@ -34,7 +34,7 @@ struct GeminiSetupTests {
         #expect(setup.problem != nil)
         #expect(setup.canSubmit)
         #expect(settings.translator == .apple)
-        #expect(settings.geminiKey.read() == nil)
+        #expect(settings.geminiKey.hint == nil)
     }
 
     @Test func cancelWhileCheckingChangesNothing() async {
@@ -44,7 +44,7 @@ struct GeminiSetupTests {
         setup.cancel()
         await task?.value
         #expect(settings.translator == .apple)
-        #expect(settings.geminiKey.read() == nil)
+        #expect(settings.geminiKey.hint == nil)
     }
 
     @Test func emptyKeyCannotBeSubmitted() {
@@ -58,8 +58,8 @@ struct GeminiSetupTests {
         settings.translator = .gemini
         #expect(settings.deleteGeminiKey())
         #expect(settings.translator == .apple)
-        #expect(settings.geminiKeyHint == nil)
-        #expect(settings.geminiKey.read() == nil)
+        #expect(settings.geminiKey.hint == nil)
+        #expect(settings.geminiKey.hint == nil)
     }
 
     @Test func deletingKeepsAnotherChosenTranslator() {
@@ -71,6 +71,6 @@ struct GeminiSetupTests {
 
     @Test func shortKeysAreNotRevealed() {
         #expect(settings.saveGeminiKey("abcd"))
-        #expect(settings.geminiKeyHint == "••••")
+        #expect(settings.geminiKey.hint == "••••")
     }
 }

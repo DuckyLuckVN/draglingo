@@ -4,6 +4,8 @@ public enum Engine: Equatable, Sendable {
     case apple
     case appleIntelligence
     case gemini(key: String?)
+    /// Gemini was chosen, but the user did not unlock the key.
+    case geminiLocked
 }
 
 public struct TranslationResult: Equatable, Sendable {
@@ -21,6 +23,7 @@ public enum Translator {
             switch engine {
             case .apple: return nil
             case .appleIntelligence: return try await AppleIntelligenceTranslator.translate(rest, direction, context: texts)
+            case .geminiLocked: throw GeminiError.locked
             case .gemini(let key): return try await GeminiTranslator(key: key).translate(rest, direction, context: texts)
             }
         }, fallback: { try await AppleTranslator.translate($0, direction) })

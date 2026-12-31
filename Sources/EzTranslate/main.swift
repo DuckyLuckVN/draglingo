@@ -3,7 +3,7 @@ import AppKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
-    private let settings = AppSettings()
+    private let settings = AppSettings(geminiKey: KeyFile(), oldGeminiKey: KeychainItem(service: "local.eztranslate.gemini"))
     private var shortcut: ShortcutController?
     private let results = ResultPanels()
     private var closePinnedItem: NSMenuItem?
@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
         statusItem = item
 
+        Task { await settings.moveGeminiKeyFromKeychain() }
         if let problem = shortcut.problem {
             alert("Shortcut unavailable", "\(problem). Choose another one in Settings, or use the menu bar icon.")
         }

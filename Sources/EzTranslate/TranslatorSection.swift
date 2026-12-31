@@ -17,7 +17,7 @@ struct TranslatorSection: View {
             Picker(selection: Binding(get: { settings.translator }, set: choose)) {
                 Text("Apple Translate").tag(TranslatorChoice.apple)
                 Text("Apple Intelligence").tag(TranslatorChoice.appleIntelligence)
-                Text(settings.geminiKeyHint == nil ? "Google Gemini…" : "Google Gemini").tag(TranslatorChoice.gemini)
+                Text(settings.geminiKey.hint == nil ? "Google Gemini…" : "Google Gemini").tag(TranslatorChoice.gemini)
             } label: {
                 Text("Translator")
                 Text(explanation)
@@ -25,10 +25,9 @@ struct TranslatorSection: View {
             if settings.translator == .appleIntelligence, let problem = AppleIntelligenceTranslator.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
             }
-            if let hint = settings.geminiKeyHint { savedGemini(hint) }
+            if let hint = settings.geminiKey.hint { savedGemini(hint) }
         }
-        .onAppear { settings.refreshGeminiKey() }
-        .onChange(of: settings.geminiKeyHint) { check = .none }
+        .onChange(of: settings.geminiKey.hint) { check = .none }
     }
 
     private var explanation: String {
@@ -40,7 +39,7 @@ struct TranslatorSection: View {
     }
 
     private func choose(_ choice: TranslatorChoice) {
-        if choice == .gemini, settings.geminiKeyHint == nil { setUpGemini() } else { settings.translator = choice }
+        if choice == .gemini, settings.geminiKey.hint == nil { setUpGemini() } else { settings.translator = choice }
     }
 
     @ViewBuilder private func savedGemini(_ hint: String) -> some View {
@@ -49,13 +48,18 @@ struct TranslatorSection: View {
         } label: {
             Text("Gemini key")
             switch check {
-            case .none: Text("Saved in this Mac’s Keychain")
+            case .none: Text(settings.geminiKey.isProtected ? "Saved on this Mac, encrypted" : "Saved in a private file on this Mac")
             case .running: Text("Translating a test phrase…")
             case .works(let time):
                 Text("Works, answered in \(time.formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1))))").foregroundStyle(.green)
             case .failed(let problem): Text(problem).foregroundStyle(.red)
             }
         }
+        Toggle(isOn: Binding(get: { settings.geminiKey.isProtected }, set: protect)) {
+            Text("Ask for Touch ID or password")
+            Text("Once each time the app is opened, when Gemini is first used.")
+        }
+        .disabled(settings.geminiKey.isUnlocking)
         LabeledContent("Gemini model", value: GeminiTranslator.model)
         HStack {
             Spacer()
@@ -65,10 +69,17 @@ struct TranslatorSection: View {
         }
         .confirmationDialog("Delete the Gemini key from this Mac?", isPresented: $isConfirmingDelete) {
             Button("Delete", role: .destructive) {
-                if !settings.deleteGeminiKey() { check = .failed("Could not delete the key from your Keychain.") }
+                if !settings.deleteGeminiKey() { check = .failed("Could not delete the key.") }
             }
         } message: {
             Text("The key itself keeps working at Google until you delete it there too.")
+        }
+    }
+
+    private func protect(_ isProtected: Bool) {
+        check = .none
+        Task {
+            do { try await settings.geminiKey.setProtected(isProtected) } catch { check = .failed(error.localizedDescription) }
         }
     }
 
@@ -76,7 +87,7 @@ struct TranslatorSection: View {
         check = .running
         Task {
             do {
-                check = .works(try await GeminiTranslator(key: settings.geminiKey.read()).test())
+                check = .works(try await GeminiTranslator(key: settings.geminiKey.key()).test())
             } catch {
                 check = .failed(error.localizedDescription)
             }

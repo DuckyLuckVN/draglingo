@@ -44,38 +44,45 @@ final class AppSettings {
         }
     }
 
-    var engine: Engine {
+    /// May ask for Touch ID or the password when Gemini is chosen and its key is protected.
+    func engine() async -> Engine {
         switch translator {
-        case .apple: .apple
-        case .appleIntelligence: .appleIntelligence
-        case .gemini: .gemini(key: geminiKey.read())
+        case .apple: return .apple
+        case .appleIntelligence: return .appleIntelligence
+        case .gemini:
+            do { return .gemini(key: try await geminiKey.key()) } catch { return .geminiLocked }
         }
     }
 
-    /// The end of the saved Gemini key, enough to recognize it. nil when there is none.
-    private(set) var geminiKeyHint: String?
-
-    func refreshGeminiKey() {
-        geminiKeyHint = geminiKey.read().map { "••••" + ($0.count >= 12 ? $0.suffix(4) : "") }
-    }
-
     func saveGeminiKey(_ key: String) -> Bool {
-        defer { refreshGeminiKey() }
-        return geminiKey.write(key)
-    }
-
-    func deleteGeminiKey() -> Bool {
-        defer { refreshGeminiKey() }
-        guard geminiKey.write(nil) else { return false }
-        if translator == .gemini { translator = .apple }
+        do { try geminiKey.save(key) } catch { return false }
+        oldGeminiKey?.delete()
         return true
     }
 
-    @ObservationIgnored let geminiKey: any SecretStore
+    func deleteGeminiKey() -> Bool {
+        do { try geminiKey.delete() } catch { return false }
+        if translator == .gemini { translator = .apple }
+        return oldGeminiKey?.delete() ?? true
+    }
+
+    /// Asks at most once ever; the Keychain copy goes only after the new one can be read back.
+    func moveGeminiKeyFromKeychain() async {
+        guard let oldGeminiKey, geminiKey.hint == nil, !defaults.bool(forKey: "askedToMoveGeminiKey"), oldGeminiKey.exists else { return }
+        defaults.set(true, forKey: "askedToMoveGeminiKey")
+        // The user may have pasted a key while macOS was asking.
+        guard let key = await oldGeminiKey.read(), geminiKey.hint == nil else { return }
+        do { try geminiKey.save(key) } catch { return }
+        if await geminiKey.isSaved(key) { oldGeminiKey.delete() }
+    }
+
+    let geminiKey: KeyFile
+    @ObservationIgnored private let oldGeminiKey: KeychainItem?
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard, geminiKey: any SecretStore = KeychainItem(service: "local.eztranslate.gemini")) {
+    init(defaults: UserDefaults = .standard, geminiKey: KeyFile, oldGeminiKey: KeychainItem? = nil) {
         self.geminiKey = geminiKey
+        self.oldGeminiKey = oldGeminiKey
         self.defaults = defaults
         shortcut = defaults.data(forKey: "shortcut").flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } ?? .standard
         translator = defaults.string(forKey: "translator").flatMap(TranslatorChoice.init) ?? .apple

@@ -1,11 +1,12 @@
 import Foundation
 
 public enum GeminiError: LocalizedError, Equatable {
-    case noKey, badKey, limitReached, busy, slow, offline, failed(Int)
+    case noKey, locked, badKey, limitReached, busy, slow, offline, failed(Int)
 
     public var errorDescription: String? {
         switch self {
         case .noKey: "Gemini needs a key."
+        case .locked: "Your Gemini key is locked."
         case .badKey: "Google did not accept the Gemini key."
         case .limitReached: "The free Gemini limit is reached for now."
         case .busy: "Gemini is busy right now."

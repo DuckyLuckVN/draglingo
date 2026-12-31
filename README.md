@@ -86,8 +86,15 @@ Common app labels (Save, Log out…) come from a built-in list first. If the cho
 fails, Apple Translate is used and the result shows a warning icon.
 
 **Gemini key:** choosing Google Gemini asks for your own key from <https://aistudio.google.com/apikey>
-and switches only once Google accepts it. The key is stored in your login keychain, never in this
-project or the app. Settings shows its last four characters, with Check, Replace and Delete. On the free tier Google may use the text to improve its
+and switches only once Google accepts it. The key is saved in
+`~/Library/Application Support/EzTranslate/gemini-key.json`, never in this project or the app. Only
+your Mac account can open that file, but other programs you run can read it. To prevent that, turn on
+**Ask for Touch ID or password**: the key is then encrypted by the Mac's Secure Enclave and unlocked
+once each time the app is opened. Settings also shows the key's last four characters, with Check,
+Replace and Delete. Versions before 0.12 used the login keychain; the key is moved on first launch,
+and macOS may ask for your password one last time.
+
+On the free tier Google may use the text to improve its
 products and human reviewers may read it, so don't use it for private or work text. Without
 billing set up, going over the free limit gives an error, not a charge.
 

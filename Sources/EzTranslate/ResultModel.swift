@@ -55,6 +55,9 @@ final class ResultModel {
     /// The text of the side being shown.
     var visibleText: String { showsOriginal ? original : patches.map(\.text).joined(separator: "\n") }
 
+    /// macOS is asking for Touch ID or the password in front of the result.
+    var isUnlockingKey: Bool { settings.geminiKey.isUnlocking }
+
     /// Failures need room for text, so they always use the card.
     var usesLens: Bool {
         if case .failed = phase { false } else { mode == .lens }
@@ -183,7 +186,7 @@ final class ResultModel {
     }
 
     private func translate() async throws {
-        let result = try await Translator.translate(blocks.map(\.text), direction, with: settings.engine)
+        let result = try await Translator.translate(blocks.map(\.text), direction, with: settings.engine())
         try Task.checkCancellation()
         let texts = result.texts
         notice = result.notice

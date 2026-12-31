@@ -1,32 +1,28 @@
 import Foundation
 import Security
 
-protocol SecretStore {
-    func read() -> String?
-    /// nil removes the secret. Returns whether it worked.
-    func write(_ secret: String?) -> Bool
-}
-
-/// One secret in the user's login keychain.
-struct KeychainItem: SecretStore {
+/// Where versions before 0.12 kept the Gemini key. Only used to move it out.
+struct KeychainItem: Sendable {
     let service: String
 
     private var query: [CFString: Any] { [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: "api-key"] }
 
-    func read() -> String? {
-        var result: CFTypeRef?
-        let query = query.merging([kSecReturnData: true]) { $1 }
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+    /// Never asks the user.
+    var exists: Bool { SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess }
+
+    /// macOS may ask for the login password.
+    func read() async -> String? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                var result: CFTypeRef?
+                let query = query.merging([kSecReturnData: true]) { $1 }
+                let status = SecItemCopyMatching(query as CFDictionary, &result)
+                let data = status == errSecSuccess ? result as? Data : nil
+                continuation.resume(returning: data.map { String(decoding: $0, as: UTF8.self) })
+            }
+        }
     }
 
-    func write(_ secret: String?) -> Bool {
-        guard let secret else {
-            return [errSecSuccess, errSecItemNotFound].contains(SecItemDelete(query as CFDictionary))
-        }
-        let value = [kSecValueData: Data(secret.utf8)]
-        let status = SecItemUpdate(query as CFDictionary, value as CFDictionary)
-        guard status == errSecItemNotFound else { return status == errSecSuccess }
-        return SecItemAdd(query.merging(value) { $1 } as CFDictionary, nil) == errSecSuccess
-    }
+    @discardableResult
+    func delete() -> Bool { [errSecSuccess, errSecItemNotFound].contains(SecItemDelete(query as CFDictionary)) }
 }
