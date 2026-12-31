@@ -1,0 +1,118 @@
+import AppKit
+import EzTranslateCore
+
+@MainActor
+@Observable
+final class ResultModel {
+    enum Phase: Equatable {
+        case working
+        case translated
+        case failed(title: String, detail: String, settings: URL?)
+    }
+
+    enum Mode: String {
+        case lens, text
+    }
+
+    struct Patch {
+        let text: String
+        let placement: LensPlacement
+        let colors: TextColors
+    }
+
+    let capture: Capture
+    private(set) var phase = Phase.working { didSet { onLayoutChange?() } }
+    private(set) var direction = Direction.englishToVietnamese
+    private(set) var original = ""
+    private(set) var patches: [Patch] = []
+    private(set) var copied = false
+    var showsOriginal = false
+    var mode = Mode(rawValue: UserDefaults.standard.string(forKey: "mode") ?? "") ?? .lens {
+        didSet {
+            UserDefaults.standard.set(mode.rawValue, forKey: "mode")
+            onLayoutChange?()
+        }
+    }
+
+    /// The text of the side being shown.
+    var visibleText: String { showsOriginal ? original : patches.map(\.text).joined(separator: "\n") }
+
+    /// Failures need room for text, so they always use the card.
+    var usesLens: Bool {
+        if case .failed = phase { false } else { mode == .lens }
+    }
+
+    @ObservationIgnored var onLayoutChange: (() -> Void)?
+    @ObservationIgnored private var blocks: [TextBlock] = []
+    @ObservationIgnored private var colors: [TextColors] = []
+    @ObservationIgnored private var clearAreas: [CGRect] = []
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    init(capture: Capture) { self.capture = capture }
+
+    func start() {
+        run { [self] in
+            let image = capture.image
+            blocks = try await TextRecognizer.blocks(in: image)
+            guard !blocks.isEmpty else {
+                phase = .failed(title: "No text found", detail: "Try a slightly larger area around the text.", settings: nil)
+                return
+            }
+            (colors, clearAreas) = await Task.detached(priority: .userInitiated) { [blocks] in
+                let colors = blocks.map { TextColors.sample(image, in: $0.box) }
+                return (colors, zip(blocks, colors).map { TextColors.clearArea(image, around: $0.box, background: $1.background) })
+            }.value
+            original = blocks.map(\.text).joined(separator: "\n")
+            direction = Direction.detect(original)
+            try await translate()
+        }
+    }
+
+    func swap() {
+        guard phase == .translated else { return }
+        direction = direction.swapped
+        showsOriginal = false
+        phase = .working
+        run { [self] in try await translate() }
+    }
+
+    func copy(to pasteboard: NSPasteboard) {
+        guard phase == .translated else { return }
+        pasteboard.clearContents()
+        copied = pasteboard.setString(visibleText, forType: .string)
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            copied = false
+        }
+    }
+
+    func cancel() { task?.cancel() }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        task?.cancel()
+        task = Task {
+            do { try await work() } catch {
+                guard !Task.isCancelled else { return }
+                let missing = error is TranslatorError
+                phase = .failed(
+                    title: missing ? "Languages not installed" : "Couldn’t translate",
+                    detail: error.localizedDescription,
+                    settings: missing ? URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension") : nil)
+            }
+        }
+    }
+
+    private func translate() async throws {
+        let texts = try await Translator.translate(blocks.map(\.text), direction)
+        try Task.checkCancellation()
+        let scale = CGFloat(capture.image.width) / capture.frame.width
+        func points(_ box: CGRect) -> CGRect {
+            CGRect(x: box.minX / scale, y: capture.frame.height - box.maxY / scale, width: box.width / scale, height: box.height / scale)
+        }
+        let placements = LensLayout.place(
+            texts, over: blocks.map { points($0.box) }, lineHeights: blocks.map { $0.lineHeight / scale },
+            within: clearAreas.map(points), in: capture.frame.size)
+        patches = zip(texts, zip(placements, colors)).map { Patch(text: $0, placement: $1.0, colors: $1.1) }
+        phase = .translated
+    }
+}

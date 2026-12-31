@@ -1,0 +1,91 @@
+import AppKit
+import Testing
+@testable import EzTranslate
+
+@MainActor
+@Suite(.serialized)
+struct ResultPanelTests {
+    private let pasteboard = NSPasteboard.withUniqueName()
+
+    /// Shows a finished translation of "Good morning", away from the visible screen.
+    private func makePanel(_ mode: ResultModel.Mode) async throws -> (ResultPanel, ResultModel) {
+        _ = NSApplication.shared
+        let image = NSImage(size: NSSize(width: 300, height: 80), flipped: true) { rect in
+            NSColor.white.setFill()
+            rect.fill()
+            ("Good morning" as NSString).draw(at: NSPoint(x: 20, y: 20), withAttributes: [.font: NSFont.systemFont(ofSize: 24), .foregroundColor: NSColor.black])
+            return true
+        }
+        let far = NSRect(x: -20000, y: -20000, width: 1000, height: 1000)
+        let model = ResultModel(capture: Capture(image: image.cgImage(forProposedRect: nil, context: nil, hints: nil)!,
+                                                 frame: NSRect(x: -19500, y: -19500, width: 300, height: 80), visibleFrame: far))
+        model.mode = mode
+        let panel = ResultPanel(model: model, pasteboard: pasteboard)
+        panel.show()
+        for _ in 0..<200 where model.phase == .working { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(model.phase == .translated)
+        try await Task.sleep(for: .milliseconds(300))
+        return (panel, model)
+    }
+
+    private func textViews(in view: NSView?) -> [NSTextView] {
+        guard let view else { return [] }
+        return (view as? NSTextView).map { [$0] } ?? view.subviews.flatMap { textViews(in: $0) }
+    }
+
+    private func press(_ key: String, _ modifiers: NSEvent.ModifierFlags = [], in panel: NSPanel) {
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: panel.windowNumber,
+                                     context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false,
+                                     keyCode: key == " " ? 49 : key == "\u{1b}" ? 53 : key == "c" ? 8 : 0)!
+        if modifiers.contains(.command) { _ = panel.performKeyEquivalent(with: event) } else { panel.sendEvent(event) }
+    }
+
+    @Test(arguments: [ResultModel.Mode.lens, .text])
+    func copiesSelectionOrEverything(mode: ResultModel.Mode) async throws {
+        let (panel, _) = try await makePanel(mode)
+        defer { panel.close() }
+        press("c", .command, in: panel)
+        #expect(pasteboard.string(forType: .string) == "Chào buổi sáng")
+
+        let text = try #require(textViews(in: panel.contentView).first)
+        #expect(panel.makeFirstResponder(text))
+        text.setSelectedRange((text.string as NSString).range(of: "buổi"))
+        press("c", .command, in: panel)
+        #expect(pasteboard.string(forType: .string) == "buổi")
+
+        press("a", .command, in: panel)
+        #expect(text.selectedRange().length == (text.string as NSString).length)
+    }
+
+    @Test func spaceSwitchesSidesAndCopyFollows() async throws {
+        let (panel, model) = try await makePanel(.text)
+        defer { panel.close() }
+        let text = try #require(textViews(in: panel.contentView).first)
+        panel.makeFirstResponder(text)
+        press(" ", in: panel)
+        #expect(model.showsOriginal)
+        press("c", .command, in: panel)
+        #expect(pasteboard.string(forType: .string) == "Good morning")
+        press(" ", in: panel)
+        #expect(!model.showsOriginal)
+    }
+
+    @Test func rightClickMenuHasNoEditingCommands() async throws {
+        let (panel, _) = try await makePanel(.lens)
+        defer { panel.close() }
+        let text = try #require(textViews(in: panel.contentView).first)
+        let click = try #require(NSEvent.mouseEvent(with: .rightMouseDown, location: text.convert(NSPoint(x: 5, y: 5), to: nil), modifierFlags: [],
+                                                    timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let items = try #require(text.menu(for: click)).items
+        print("MENU:", items.map(\.title))
+        #expect(items.contains { $0.action == #selector(NSText.copy(_:)) })
+        #expect(!items.contains { $0.action == #selector(NSText.paste(_:)) || $0.action == #selector(NSText.cut(_:)) })
+    }
+
+    @Test func escapeClosesWhileTextIsFocused() async throws {
+        let (panel, _) = try await makePanel(.lens)
+        panel.makeFirstResponder(textViews(in: panel.contentView).first)
+        press("\u{1b}", in: panel)
+        #expect(!panel.isVisible)
+    }
+}

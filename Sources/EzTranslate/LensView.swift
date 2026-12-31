@@ -1,0 +1,77 @@
+import EzTranslateCore
+import SwiftUI
+
+/// The captured area with translations painted over the original text, plus a toolbar.
+struct LensView: View {
+    static let toolbarSize = CGSize(width: 490, height: 44)
+
+    let model: ResultModel
+    /// Both relative to the window, top-left origin.
+    let canvas: CGRect
+    let toolbar: CGRect
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            picture
+                .frame(width: canvas.width, height: canvas.height)
+                .clipShape(.rect(cornerRadius: 6))
+                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.35)) }
+                .shadow(color: .black.opacity(0.35), radius: 10, y: 3)
+                .offset(x: canvas.minX, y: canvas.minY)
+            controls
+                .frame(width: toolbar.width, height: toolbar.height)
+                .glassEffect(.regular.tint(Color(nsColor: .windowBackgroundColor).opacity(0.7)), in: .capsule)
+                .offset(x: toolbar.minX, y: toolbar.minY)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var picture: some View {
+        ZStack(alignment: .topLeading) {
+            Image(decorative: model.capture.image, scale: 1).resizable()
+            if model.phase == .working {
+                Color.black.opacity(0.25)
+            } else if !model.showsOriginal {
+                ForEach(Array(model.patches.enumerated()), id: \.offset) { _, patch in PatchView(patch: patch) }
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: model.phase)
+        .animation(.easeOut(duration: 0.12), value: model.showsOriginal)
+    }
+
+    private var controls: some View {
+        HStack(spacing: 4) {
+            LanguageBar(model: model)
+            Spacer(minLength: 4)
+            if model.phase == .working {
+                ProgressView().controlSize(.small).padding(.trailing, 4)
+            } else {
+                SideSwitch(model: model).padding(.trailing, 4)
+                IconButton("Copy all", symbol: model.copied ? "checkmark" : "doc.on.doc") { model.copy(to: .general) }
+            }
+            IconButton("Show as text", symbol: "text.alignleft") { model.mode = .text }
+            CloseButton()
+        }
+        .padding(.leading, 14).padding(.trailing, 8)
+    }
+}
+
+private struct PatchView: View {
+    let patch: ResultModel.Patch
+
+    var body: some View {
+        let rect = patch.placement.rect
+        let text = NSColor(Color(patch.colors.text)), background = NSColor(Color(patch.colors.background))
+        // Inverted highlight, so it is visible on any background.
+        SelectableText(text: patch.text, font: .systemFont(ofSize: patch.placement.fontSize), color: text,
+                       highlight: (background: text, text: background))
+            .frame(width: rect.width, height: rect.height, alignment: .leading)
+            .padding(2)
+            .background(Color(patch.colors.background), in: .rect(cornerRadius: 3))
+            .offset(x: rect.minX - 2, y: rect.minY - 2)
+    }
+}
+
+private extension Color {
+    init(_ rgb: RGB) { self.init(.sRGB, red: rgb.red, green: rgb.green, blue: rgb.blue) }
+}
