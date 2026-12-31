@@ -10,14 +10,19 @@ struct Capture {
     let visibleFrame: NSRect
 }
 
-/// Freezes every screen, dims it, and lets the user drag an area.
+enum Selection {
+    case area(Capture)
+    case pin(ResultPanel)
+}
+
+/// Freezes every screen, dims it, and lets the user drag an area or choose a pinned result.
 @MainActor
 final class AreaSelector {
     private var panels: [SelectionPanel] = []
-    private var continuation: CheckedContinuation<Capture?, Never>?
+    private var continuation: CheckedContinuation<Selection?, Never>?
 
     /// Returns nil when cancelled.
-    func select() async throws -> Capture? {
+    func select(pins: ResultPanels) async throws -> Selection? {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         for screen in NSScreen.screens {
             let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
@@ -28,7 +33,7 @@ final class AreaSelector {
             configuration.showsCursor = false
             let image = try await SCScreenshotManager.captureImage(
                 contentFilter: SCContentFilter(display: display, excludingWindows: []), configuration: configuration)
-            panels.append(SelectionPanel(screen: screen, image: image) { [weak self] in self?.finish($0) })
+            panels.append(SelectionPanel(screen: screen, image: image, pins: pins) { [weak self] in self?.finish($0) })
         }
         guard !panels.isEmpty else { return nil }
         return await withCheckedContinuation { continuation in
@@ -39,8 +44,8 @@ final class AreaSelector {
         }
     }
 
-    private func finish(_ capture: Capture?) {
-        continuation?.resume(returning: capture)
+    private func finish(_ selection: Selection?) {
+        continuation?.resume(returning: selection)
         continuation = nil
         panels.forEach { $0.orderOut(nil) }
         panels = []
@@ -48,22 +53,23 @@ final class AreaSelector {
 }
 
 private final class SelectionPanel: NSPanel {
-    private let finish: (Capture?) -> Void
+    private let finish: (Selection?) -> Void
 
-    init(screen: NSScreen, image: CGImage, finish: @escaping (Capture?) -> Void) {
+    init(screen: NSScreen, image: CGImage, pins: ResultPanels, finish: @escaping (Selection?) -> Void) {
         self.finish = finish
         super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
         animationBehavior = .none
         level = .screenSaver
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        contentView = SelectionView(image: image, size: screen.frame.size) { area in
+        let shelf = PinShelf(results: pins) { finish(.pin($0)) }
+        contentView = SelectionView(image: image, size: screen.frame.size, shelf: shelf) { area in
             guard let area else { return finish(nil) }
             let scale = CGFloat(image.width) / screen.frame.width
             let pixels = CGRect(x: area.minX * scale, y: CGFloat(image.height) - area.maxY * scale,
                                 width: area.width * scale, height: area.height * scale)
             finish(image.cropping(to: pixels).map {
-                Capture(image: $0, frame: area.offsetBy(dx: screen.frame.minX, dy: screen.frame.minY), visibleFrame: screen.visibleFrame)
+                .area(Capture(image: $0, frame: area.offsetBy(dx: screen.frame.minX, dy: screen.frame.minY), visibleFrame: screen.visibleFrame))
             })
         }
         setFrame(screen.frame, display: false)
@@ -79,6 +85,8 @@ final class SelectionView: NSView {
     /// Follows the pointer until the user starts dragging.
     let hint = NSHostingView(rootView: SelectionHint())
     private let finish: (NSRect?) -> Void
+    private let shelf: PinShelf?
+    private var shelfHost: NSView?
     private let dim = CAShapeLayer()
     private let frameLine = CAShapeLayer()
     private let guides = CAShapeLayer()
@@ -86,8 +94,9 @@ final class SelectionView: NSView {
     private let corners = CAShapeLayer()
     private var start: NSPoint?
 
-    init(image: CGImage, size: NSSize, finish: @escaping (NSRect?) -> Void) {
+    init(image: CGImage, size: NSSize, shelf: PinShelf? = nil, finish: @escaping (NSRect?) -> Void) {
         self.finish = finish
+        self.shelf = shelf
         super.init(frame: NSRect(origin: .zero, size: size))
         let root = CALayer()
         root.contents = image
@@ -110,6 +119,12 @@ final class SelectionView: NSView {
 
         hint.frame.size = hint.fittingSize
         addSubview(hint)
+        if let shelf {
+            let host = ResultHost(PinShelfView(shelf: shelf)) { _ in }
+            host.frame = NSRect(x: size.width - PinShelf.width - 16, y: 40, width: PinShelf.width, height: size.height - 80)
+            addSubview(host)
+            shelfHost = host
+        }
         select(nil)
         point(at: nil)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .inVisibleRect, .cursorUpdate, .mouseMoved, .mouseEnteredAndExited], owner: self))
@@ -123,23 +138,39 @@ final class SelectionView: NSView {
         point(at: bounds.contains(pointer) ? pointer : nil)
     }
 
-    /// The hint must never swallow the mouse.
-    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+    /// Only the pinned list takes the mouse; the hint and everything around it must not.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit == nil || isOverList(point) ? hit : self
+    }
+
+    private func isOverList(_ point: NSPoint) -> Bool {
+        guard let shelf, let shelfHost, !shelfHost.isHidden else { return false }
+        return shelf.covers(shelfHost.convert(point, from: self))
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func cursorUpdate(with event: NSEvent) { NSCursor.crosshair.set() }
-    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+    override func cursorUpdate(with event: NSEvent) { mouseMoved(with: event) }
+    override func mouseEntered(with event: NSEvent) {
+        // So Esc and the list work on whichever screen the pointer is on.
+        window?.makeKey()
+        mouseMoved(with: event)
+    }
+
     override func mouseExited(with event: NSEvent) { if start == nil { point(at: nil) } }
     override func rightMouseDown(with event: NSEvent) { finish(nil) }
 
     override func mouseMoved(with event: NSEvent) {
-        NSCursor.crosshair.set()
-        if start == nil { point(at: convert(event.locationInWindow, from: nil)) }
+        let pointer = convert(event.locationInWindow, from: nil)
+        (isOverList(pointer) ? NSCursor.arrow : .crosshair).set()
+        if start == nil { point(at: pointer) }
     }
 
     override func mouseDown(with event: NSEvent) {
         start = convert(event.locationInWindow, from: nil)
         hint.isHidden = true
         guides.isHidden = true
+        shelfHost?.isHidden = true
     }
 
     override func mouseDragged(with event: NSEvent) { select(area(to: event)) }
@@ -161,11 +192,15 @@ final class SelectionView: NSView {
             .intersection(bounds).integral
     }
 
-    /// Shows the hint, guide lines and screen frame; nil when the pointer is on another screen.
+    /// Shows the hint, guide lines, pinned list and screen frame; nil when the pointer is on another screen.
     private func point(at pointer: NSPoint?) {
         withoutAnimation {
-            for layer in [frameLine, guides] { layer.isHidden = pointer == nil }
-            hint.isHidden = pointer == nil
+            frameLine.isHidden = pointer == nil
+            shelfHost?.isHidden = pointer == nil
+            let isOverList = pointer.map(isOverList) ?? false
+            guides.isHidden = pointer == nil || isOverList
+            hint.isHidden = guides.isHidden
+            shelf?.point(at: pointer.flatMap { shelfHost?.convert($0, from: self) })
             guard let pointer else { return }
             let lines = CGMutablePath()
             lines.addLines(between: [CGPoint(x: bounds.minX, y: pointer.y), CGPoint(x: bounds.maxX, y: pointer.y)])
@@ -225,8 +260,7 @@ struct SelectionHint: View {
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(Color(white: 0.1).opacity(0.94), in: .rect(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.2)) }
+        .darkSurface()
         .fixedSize()
     }
 }

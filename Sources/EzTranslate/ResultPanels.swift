@@ -1,8 +1,13 @@
+import Observation
+
 /// Every open result: any number of pinned ones, and at most one that isn't.
 @MainActor
+@Observable
 final class ResultPanels {
     private(set) var panels: [ResultPanel] = []
 
+    /// Newest first.
+    var pinned: [ResultPanel] { panels.filter(\.isPinned).reversed() }
     var hasPinned: Bool { panels.contains(where: \.isPinned) }
 
     @discardableResult
@@ -16,5 +21,5 @@ final class ResultPanels {
     }
 
     func closeUnpinned() { panels.filter { !$0.isPinned }.forEach { $0.close() } }
-    func closePinned() { panels.filter(\.isPinned).forEach { $0.close() } }
+    func closePinned() { pinned.forEach { $0.close() } }
 }

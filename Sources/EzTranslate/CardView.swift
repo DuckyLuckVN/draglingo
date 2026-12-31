@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The translation as readable text. Sizes itself to its content.
 struct CardView: View {
-    static let width: CGFloat = 524
+    static let width: CGFloat = 558
     private static let maxTextHeight: CGFloat = 320
 
     let model: ResultModel
@@ -36,6 +36,7 @@ struct CardView: View {
                     .disabled(model.phase != .translated)
                 PinButton(model: model)
                 IconButton("Show in place", symbol: "text.viewfinder") { model.mode = .lens }
+                MinimizeButton(model: model)
                 CloseButton(model: model)
             }
             .padding(.trailing, -8)

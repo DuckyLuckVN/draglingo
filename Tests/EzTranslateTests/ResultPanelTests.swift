@@ -185,4 +185,68 @@ struct ResultPanelTests {
         press("p", in: panel)
         #expect(model.isPinned)
     }
+
+    @Test func minimizingPinsAndRestoringBringsItBackAsItWas() async throws {
+        let (panel, model) = try await makePanel(.text)
+        defer { panel.close() }
+        panel.setFrameOrigin(NSPoint(x: panel.frame.minX + 50, y: panel.frame.minY + 30))
+        let frame = panel.frame
+        press("m", in: panel)
+        #expect(model.isPinned && model.isMinimized && !panel.isVisible)
+        panel.restore()
+        #expect(panel.isVisible && !model.isMinimized)
+        #expect(panel.frame == frame)
+        #expect(model.mode == .text)
+    }
+
+    @Test func pinnedListIsNewestFirstAndSkipsUnpinned() {
+        let results = ResultPanels()
+        let first = results.show(makeModel())
+        press("p", in: first)
+        let second = results.show(makeModel())
+        press("m", in: second)
+        let third = results.show(makeModel())
+        #expect(results.pinned == [second, first])
+        third.close()
+        results.closePinned()
+        #expect(!results.hasPinned)
+    }
+
+    @Test func dragScreenListPreviewsAndLeavesRoomToDrag() async throws {
+        let results = ResultPanels()
+        let panel = results.show(makeModel())
+        press("m", in: panel)
+        defer { results.closePinned() }
+        var areas: [NSRect?] = []
+        let shelf = PinShelf(results: results) { _ in }
+        let view = SelectionView(image: makeModel().capture.image, size: NSSize(width: 1200, height: 700), shelf: shelf) { areas.append($0) }
+        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 1200, height: 700), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        window.orderFrontRegardless()
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(400))
+        func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                               context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+
+        let row = try #require(shelf.rowFrames[ObjectIdentifier(panel)])
+        // From the shelf's space (top-left origin, inset 16 and 40) to the window's.
+        let x = 1200 - 16 - PinShelf.width + row.midX, y = 700 - 40 - row.midY
+        view.mouseMoved(with: mouse(.mouseMoved, x, y))
+        #expect(shelf.hovered === panel)
+        #expect(view.hint.isHidden)
+        #expect(view.hitTest(NSPoint(x: x, y: y)) !== view)
+
+        view.mouseMoved(with: mouse(.mouseMoved, 700, 350))
+        #expect(shelf.hovered == nil)
+        #expect(!view.hint.isHidden)
+        #expect(view.hitTest(NSPoint(x: 700, y: 350)) === view)
+        view.mouseDown(with: mouse(.leftMouseDown, 700, 350))
+        // The list hides while dragging, so its spot can be selected too.
+        #expect(view.hitTest(NSPoint(x: x, y: y)) === view)
+        view.mouseUp(with: mouse(.leftMouseUp, 1100, 450))
+        #expect(areas == [NSRect(x: 700, y: 350, width: 400, height: 100)])
+    }
 }

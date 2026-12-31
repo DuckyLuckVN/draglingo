@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The captured area with translations painted over the original text, plus a toolbar.
 struct LensView: View {
-    static let toolbarSize = CGSize(width: 524, height: 44)
+    static let toolbarSize = CGSize(width: 558, height: 44)
 
     let model: ResultModel
     /// Both relative to the window, top-left origin.
@@ -12,7 +12,7 @@ struct LensView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            picture
+            LensPicture(model: model)
                 .frame(width: canvas.width, height: canvas.height)
                 .clipShape(.rect(cornerRadius: 6))
                 .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(model.isPinned ? Color.brand : .white.opacity(0.35), lineWidth: model.isPinned ? 1.5 : 1) }
@@ -31,19 +31,6 @@ struct LensView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private var picture: some View {
-        ZStack(alignment: .topLeading) {
-            Image(decorative: model.capture.image, scale: 1).resizable()
-            if model.phase == .working {
-                Color.black.opacity(0.25)
-            } else if !model.showsOriginal {
-                ForEach(Array(model.patches.enumerated()), id: \.offset) { _, patch in PatchView(patch: patch) }
-            }
-        }
-        .animation(.easeOut(duration: 0.18), value: model.phase)
-        .animation(.easeOut(duration: 0.12), value: model.showsOriginal)
-    }
-
     private var controls: some View {
         HStack(spacing: 4) {
             LanguageBar(model: model)
@@ -57,21 +44,49 @@ struct LensView: View {
             }
             PinButton(model: model)
             IconButton("Show as text", symbol: "text.alignleft") { model.mode = .text }
+            MinimizeButton(model: model)
             CloseButton(model: model)
         }
         .padding(.leading, 14).padding(.trailing, 8)
     }
 }
 
+/// The captured picture with its translations.
+struct LensPicture: View {
+    let model: ResultModel
+    /// Plain text that ignores the mouse and always shows the translation.
+    var isPreview = false
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Image(decorative: model.capture.image, scale: 1).resizable()
+            if model.phase == .working {
+                Color.black.opacity(0.25)
+            } else if isPreview || !model.showsOriginal {
+                ForEach(Array(model.patches.enumerated()), id: \.offset) { _, patch in PatchView(patch: patch, isPreview: isPreview) }
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: model.phase)
+        .animation(.easeOut(duration: 0.12), value: model.showsOriginal)
+    }
+}
+
 private struct PatchView: View {
     let patch: ResultModel.Patch
+    let isPreview: Bool
 
     var body: some View {
         let rect = patch.placement.rect
         let text = NSColor(Color(patch.colors.text)), background = NSColor(Color(patch.colors.background))
-        // Inverted highlight, so it is visible on any background.
-        SelectableText(text: patch.text, font: .systemFont(ofSize: patch.placement.fontSize), color: text,
-                       highlight: (background: text, text: background))
+        Group {
+            if isPreview {
+                Text(patch.text).font(.system(size: patch.placement.fontSize)).foregroundStyle(Color(text))
+            } else {
+                // Inverted highlight, so it is visible on any background.
+                SelectableText(text: patch.text, font: .systemFont(ofSize: patch.placement.fontSize), color: text,
+                               highlight: (background: text, text: background))
+            }
+        }
             .frame(width: rect.width, height: rect.height, alignment: .leading)
             .padding(2)
             .background(Color(patch.colors.background), in: .rect(cornerRadius: 3))

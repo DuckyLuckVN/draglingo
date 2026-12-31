@@ -91,6 +91,14 @@ struct PinButton: View {
     }
 }
 
+struct MinimizeButton: View {
+    let model: ResultModel
+
+    var body: some View {
+        IconButton("Minimize to the pinned list (M)", symbol: "minus") { model.onMinimize?() }
+    }
+}
+
 extension Color {
     static let brand = Color(red: 0.13, green: 0.80, blue: 0.77)
 }

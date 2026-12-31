@@ -68,7 +68,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task {
             defer { isCapturing = false }
             do {
-                guard let capture = try await AreaSelector().select() else { return }
+                let capture: Capture
+                switch try await AreaSelector().select(pins: results) {
+                case .area(let area): capture = area
+                case .pin(let panel): return panel.restore()
+                case nil: return
+                }
                 let model = ResultModel(capture: capture, settings: settings)
                 model.setUpGemini = { [weak self] in
                     self?.results.closeUnpinned()

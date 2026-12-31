@@ -6,7 +6,7 @@ import SwiftUI
 final class ResultPanel: NSPanel {
     /// Room for the picture's shadow.
     private static let margin: CGFloat = 20
-    private let model: ResultModel
+    let model: ResultModel
     private var clickMonitor: Any?
     private var isShowingLens: Bool?
     private var hideToolbar: Task<Void, Never>?
@@ -31,6 +31,7 @@ final class ResultPanel: NSPanel {
         hidesOnDeactivate = false
         model.onLayoutChange = { [weak self] in self?.updateContent() }
         model.onClose = { [weak self] in self?.close() }
+        model.onMinimize = { [weak self] in self?.minimize() }
     }
 
     override var canBecomeKey: Bool { true }
@@ -41,6 +42,7 @@ final class ResultPanel: NSPanel {
         case " ": if model.phase == .translated { model.showsOriginal.toggle() }
         case "\u{1b}": close()
         case "p", "P": model.togglePin()
+        case "m", "M": minimize()
         default: super.keyDown(with: event)
         }
     }
@@ -73,6 +75,21 @@ final class ResultPanel: NSPanel {
             self?.clickedOutside()
         }
         model.start()
+    }
+
+    /// Also pins, so the result can be found again.
+    func minimize() {
+        if !isPinned { model.togglePin() }
+        guard isPinned else { return }
+        model.isMinimized = true
+        model.isHovered = false
+        orderOut(nil)
+    }
+
+    /// Back where it was, in front of everything else.
+    func restore() {
+        model.isMinimized = false
+        makeKeyAndOrderFront(nil)
     }
 
     func clickedOutside() {

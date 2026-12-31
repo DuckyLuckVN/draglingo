@@ -50,6 +50,11 @@ In both views:
   as you like. In place, the toolbar hides until the pointer is over the result. A pin stays at
   its place on the screen, so it does not follow scrolling, and pins are gone when the app quits.
 
+- **Minimize** (or `M`) hides a result and keeps it pinned.
+
+Pinned results are listed at the right edge of the drag screen. Hover to preview one, click to
+bring it back where it was, or start dragging anywhere else to translate.
+
 `Esc` or ✕ closes the result, and so does a click outside unless it is pinned. Menu bar icon →
 Close All Pinned clears them all.
 
