@@ -31,24 +31,24 @@ func readsVietnameseWithAccents(dark: Bool) async throws {
     #expect(paragraphs == [text])
     let direction = Direction.detect(paragraphs[0])
     #expect(direction == .englishToVietnamese)
-    let output = try await Translator.translate(paragraphs, direction)[0]
+    let output = try await AppleTranslator.translate(paragraphs, direction)[0]
     print("EN>VI:", output)
     #expect(output.lowercased().contains("thời tiết"))
 }
 
 @Test func vietnameseImageToEnglish() async throws {
     let paragraphs = try await TextRecognizer.blocks(in: render("Tôi muốn uống một ly cà phê.")).map(\.text)
-    let output = try await Translator.translate(paragraphs, Direction.detect(paragraphs[0]))[0]
+    let output = try await AppleTranslator.translate(paragraphs, Direction.detect(paragraphs[0]))[0]
     print("VI>EN:", output)
     #expect(output.lowercased().contains("coffee"))
 }
 
 @Test func keepsOrder() async throws {
-    let output = try await Translator.translate(["Coffee", "Water", "Good morning"], .englishToVietnamese)
+    let output = try await AppleTranslator.translate(["Coffee", "Water", "Good morning"], .englishToVietnamese)
     #expect(output.map { $0.lowercased() } == ["cà phê", "nước", "chào buổi sáng"])
 }
 
 @Test func keepsLeadingCapital() async throws {
-    let output = try await Translator.translate(["Dashboard"], .englishToVietnamese)
+    let output = try await AppleTranslator.translate(["Dashboard"], .englishToVietnamese)
     #expect(output == ["Bảng điều khiển"])
 }

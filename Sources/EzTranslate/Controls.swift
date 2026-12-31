@@ -61,6 +61,27 @@ struct IconButton: View {
     }
 }
 
+/// Explains why another translator was used.
+struct NoticeButton: View {
+    let notice: String
+    /// Set when a new Gemini key would fix it.
+    let setUpGemini: (() -> Void)?
+    @State private var isShown = false
+
+    var body: some View {
+        IconButton("About this translation", symbol: "exclamationmark.triangle.fill") { isShown.toggle() }
+            .foregroundStyle(.orange)
+            .popover(isPresented: $isShown) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(notice)
+                    if let setUpGemini { Button("Set Up Again…", action: setUpGemini) }
+                }
+                .frame(width: 240, alignment: .leading)
+                .padding(12)
+            }
+    }
+}
+
 struct CloseButton: View {
     var body: some View {
         IconButton("Close", symbol: "xmark") { NSApp.keyWindow?.close() }

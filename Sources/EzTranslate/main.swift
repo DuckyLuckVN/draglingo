@@ -62,7 +62,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             defer { isCapturing = false }
             do {
                 guard let capture = try await AreaSelector().select() else { return }
-                let panel = ResultPanel(model: ResultModel(capture: capture, settings: settings))
+                let model = ResultModel(capture: capture, settings: settings)
+                let panel = ResultPanel(model: model)
+                model.setUpGemini = { [weak self] in
+                    self?.panel?.close()
+                    self?.openSettings()
+                    self?.settingsWindow?.setUpGemini()
+                }
                 self.panel = panel
                 panel.show()
             } catch {

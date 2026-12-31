@@ -75,3 +75,14 @@ private let everywhere = CGRect(origin: .zero, size: canvas)
     #expect(Set(sizes[0...2]).count == 1)
     #expect(sizes[3] > sizes[0])
 }
+
+@Test func hintStaysOnScreenAndOffThePointer() {
+    let bounds = CGRect(x: 0, y: 0, width: 1000, height: 600), size = CGSize(width: 300, height: 60)
+    for x in stride(from: 0.0, through: 1000, by: 50) {
+        for y in stride(from: 0.0, through: 600, by: 50) {
+            let hint = CGRect(origin: Attachment.hintOrigin(size: size, pointer: CGPoint(x: x, y: y), in: bounds), size: size)
+            #expect(bounds.contains(hint))
+            #expect(!hint.contains(CGPoint(x: x, y: y)))
+        }
+    }
+}

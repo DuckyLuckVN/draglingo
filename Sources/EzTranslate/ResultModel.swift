@@ -26,6 +26,9 @@ final class ResultModel {
     private(set) var original = ""
     private(set) var patches: [Patch] = []
     private(set) var copied = false
+    /// Set when another translator than the chosen one was used.
+    private(set) var notice: String?
+    private(set) var needsGeminiKey = false
     var showsOriginal = false
     var mode: Mode {
         didSet {
@@ -42,6 +45,7 @@ final class ResultModel {
         if case .failed = phase { false } else { mode == .lens }
     }
 
+    @ObservationIgnored var setUpGemini: (() -> Void)?
     @ObservationIgnored var onLayoutChange: (() -> Void)?
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let pasteboard: NSPasteboard
@@ -115,8 +119,11 @@ final class ResultModel {
     }
 
     private func translate() async throws {
-        let texts = try await Translator.translate(blocks.map(\.text), direction)
+        let result = try await Translator.translate(blocks.map(\.text), direction, with: settings.engine)
         try Task.checkCancellation()
+        let texts = result.texts
+        notice = result.notice
+        needsGeminiKey = result.needsGeminiKey
         let scale = CGFloat(capture.image.width) / capture.frame.width
         func points(_ box: CGRect) -> CGRect {
             CGRect(x: box.minX / scale, y: capture.frame.height - box.maxY / scale, width: box.width / scale, height: box.height / scale)

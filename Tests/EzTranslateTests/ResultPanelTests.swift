@@ -6,7 +6,8 @@ import Testing
 @Suite(.serialized)
 struct ResultPanelTests {
     private let pasteboard = NSPasteboard.withUniqueName()
-    private let settings = AppSettings(defaults: UserDefaults(suiteName: "test.\(UUID().uuidString)")!)
+    private let settings = AppSettings(defaults: UserDefaults(suiteName: "test.\(UUID().uuidString)")!,
+                                       geminiKey: MemoryStore())
 
     /// Shows a finished translation of "Good morning", away from the visible screen.
     private func makePanel(_ mode: ResultModel.Mode? = nil) async throws -> (ResultPanel, ResultModel) {
@@ -81,6 +82,15 @@ struct ResultPanelTests {
         #expect(model.direction == .vietnameseToEnglish)
         #expect(model.mode == .text)
         #expect(pasteboard.string(forType: .string) == model.visibleText)
+    }
+
+    @Test func geminiWithoutKeyFallsBackAndSaysSo() async throws {
+        settings.translator = .gemini
+        let (panel, model) = try await makePanel()
+        defer { panel.close() }
+        #expect(model.visibleText == "Chào buổi sáng")
+        #expect(model.notice?.contains("Gemini needs a key") == true)
+        #expect(model.needsGeminiKey)
     }
 
     @Test func leavesClipboardAloneByDefault() async throws {

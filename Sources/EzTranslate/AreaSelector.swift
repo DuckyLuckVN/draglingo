@@ -1,4 +1,5 @@
 import AppKit
+import EzTranslateCore
 import ScreenCaptureKit
 import SwiftUI
 
@@ -73,10 +74,16 @@ private final class SelectionPanel: NSPanel {
 }
 
 final class SelectionView: NSView {
+    private static let accent = NSColor(srgbRed: 0.13, green: 0.80, blue: 0.77, alpha: 1).cgColor
+
+    /// Follows the pointer until the user starts dragging.
+    let hint = NSHostingView(rootView: SelectionHint())
     private let finish: (NSRect?) -> Void
     private let dim = CAShapeLayer()
+    private let frameLine = CAShapeLayer()
+    private let guides = CAShapeLayer()
     private let border = CAShapeLayer()
-    private let hint = NSHostingView(rootView: SelectionHint())
+    private let corners = CAShapeLayer()
     private var start: NSPoint?
 
     init(image: CGImage, size: NSSize, finish: @escaping (NSRect?) -> Void) {
@@ -87,39 +94,64 @@ final class SelectionView: NSView {
         root.contentsGravity = .resize
         layer = root
         wantsLayer = true
+
         dim.fillRule = .evenOdd
         dim.fillColor = NSColor.black.withAlphaComponent(0.4).cgColor
-        border.fillColor = nil
-        border.strokeColor = NSColor.white.cgColor
-        border.lineWidth = 1.5
-        root.addSublayer(dim)
-        root.addSublayer(border)
+        for (line, width) in [(frameLine, 5.0), (guides, 1), (border, 2), (corners, 5)] {
+            line.fillColor = nil
+            line.strokeColor = Self.accent
+            line.lineWidth = width
+        }
+        guides.lineDashPattern = [6, 4]
+        corners.lineCap = .round
+        corners.lineJoin = .round
+        frameLine.path = CGPath(rect: bounds.insetBy(dx: 2.5, dy: 2.5), transform: nil)
+        [dim, frameLine, guides, border, corners].forEach(root.addSublayer)
+
         hint.frame.size = hint.fittingSize
-        hint.frame.origin = NSPoint(x: (size.width - hint.frame.width) / 2, y: size.height * 0.85)
         addSubview(hint)
-        show(nil)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .inVisibleRect, .cursorUpdate, .mouseMoved], owner: self))
+        select(nil)
+        point(at: nil)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .inVisibleRect, .cursorUpdate, .mouseMoved, .mouseEnteredAndExited], owner: self))
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
+    override func viewDidMoveToWindow() {
+        guard let window else { return }
+        let pointer = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        point(at: bounds.contains(pointer) ? pointer : nil)
+    }
+
+    /// The hint must never swallow the mouse.
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func cursorUpdate(with event: NSEvent) { NSCursor.crosshair.set() }
-    override func mouseMoved(with event: NSEvent) { NSCursor.crosshair.set() }
+    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+    override func mouseExited(with event: NSEvent) { if start == nil { point(at: nil) } }
     override func rightMouseDown(with event: NSEvent) { finish(nil) }
+
+    override func mouseMoved(with event: NSEvent) {
+        NSCursor.crosshair.set()
+        if start == nil { point(at: convert(event.locationInWindow, from: nil)) }
+    }
 
     override func mouseDown(with event: NSEvent) {
         start = convert(event.locationInWindow, from: nil)
         hint.isHidden = true
+        guides.isHidden = true
     }
 
-    override func mouseDragged(with event: NSEvent) { show(area(to: event)) }
+    override func mouseDragged(with event: NSEvent) { select(area(to: event)) }
 
     override func mouseUp(with event: NSEvent) {
         let area = area(to: event)
         start = nil
-        // Ignore a plain click, so the user can try again.
-        if let area, area.width >= 8, area.height >= 8 { finish(area) } else { show(nil) }
+        if let area, area.width >= 8, area.height >= 8 { return finish(area) }
+        // A plain click: point back at the hint, so the user can try again.
+        select(nil)
+        point(at: convert(event.locationInWindow, from: nil))
+        nudgeHint()
     }
 
     private func area(to event: NSEvent) -> NSRect? {
@@ -129,29 +161,72 @@ final class SelectionView: NSView {
             .intersection(bounds).integral
     }
 
-    private func show(_ area: NSRect?) {
+    /// Shows the hint, guide lines and screen frame; nil when the pointer is on another screen.
+    private func point(at pointer: NSPoint?) {
+        withoutAnimation {
+            for layer in [frameLine, guides] { layer.isHidden = pointer == nil }
+            hint.isHidden = pointer == nil
+            guard let pointer else { return }
+            let lines = CGMutablePath()
+            lines.addLines(between: [CGPoint(x: bounds.minX, y: pointer.y), CGPoint(x: bounds.maxX, y: pointer.y)])
+            lines.addLines(between: [CGPoint(x: pointer.x, y: bounds.minY), CGPoint(x: pointer.x, y: bounds.maxY)])
+            guides.path = lines
+            hint.setFrameOrigin(Attachment.hintOrigin(size: hint.frame.size, pointer: pointer, in: bounds.insetBy(dx: 10, dy: 10)))
+        }
+    }
+
+    private func select(_ area: NSRect?) {
+        withoutAnimation {
+            let path = CGMutablePath()
+            path.addRect(bounds)
+            if let area, !area.isEmpty { path.addRect(area) }
+            dim.path = path
+            border.path = area.map { CGPath(rect: $0.insetBy(dx: -1, dy: -1), transform: nil) }
+            corners.path = area.map(Self.cornerMarks)
+        }
+    }
+
+    private static func cornerMarks(_ area: NSRect) -> CGPath {
+        let box = area.insetBy(dx: -2, dy: -2)
+        let length = min(18, box.width / 3, box.height / 3)
+        let path = CGMutablePath()
+        for (x, dx) in [(box.minX, length), (box.maxX, -length)] {
+            for (y, dy) in [(box.minY, length), (box.maxY, -length)] {
+                path.addLines(between: [CGPoint(x: x + dx, y: y), CGPoint(x: x, y: y), CGPoint(x: x, y: y + dy)])
+            }
+        }
+        return path
+    }
+
+    private func nudgeHint() {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let bounce = CAKeyframeAnimation(keyPath: "transform.translation.y")
+        bounce.values = [0, 10, 0, 5, 0]
+        bounce.duration = 0.4
+        hint.layer?.add(bounce, forKey: "nudge")
+    }
+
+    private func withoutAnimation(_ changes: () -> Void) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let path = CGMutablePath()
-        path.addRect(bounds)
-        if let area, !area.isEmpty { path.addRect(area) }
-        dim.path = path
-        border.path = area.map { CGPath(rect: $0.insetBy(dx: -0.75, dy: -0.75), transform: nil) }
+        changes()
         CATransaction.commit()
     }
 }
 
-private struct SelectionHint: View {
+struct SelectionHint: View {
     var body: some View {
-        HStack(spacing: 10) {
-            Text("Drag over text to translate")
-            Text("esc").font(.caption.weight(.medium)).padding(.horizontal, 6).padding(.vertical, 2)
-                .background(.white.opacity(0.2), in: .rect(cornerRadius: 5))
+        HStack(spacing: 12) {
+            Image(systemName: "text.viewfinder").font(.title2).foregroundStyle(Color(red: 0.13, green: 0.80, blue: 0.77))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Drag over text to translate").font(.title3.weight(.semibold))
+                Text("Press esc to cancel").font(.callout).foregroundStyle(.white.opacity(0.7))
+            }
         }
-        .font(.body.weight(.medium))
         .foregroundStyle(.white)
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .background(.black.opacity(0.75), in: .capsule)
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(Color(white: 0.1).opacity(0.94), in: .rect(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.2)) }
         .fixedSize()
     }
 }

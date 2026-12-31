@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var settings: AppSettings
     let shortcut: ShortcutController
+    let setUpGemini: () -> Void
 
     @State private var launchesAtLogin = LoginItem.isOn
     @State private var loginProblem: String?
@@ -35,6 +36,7 @@ struct SettingsView: View {
                     if let problem = shortcut.problem { Text(problem).foregroundStyle(.red) }
                 }
             }
+            TranslatorSection(settings: settings, setUpGemini: setUpGemini)
             Section {
                 Picker("Translate", selection: $settings.translateTo) {
                     Text("Detect automatically").tag(TranslateTo.automatic)
@@ -58,7 +60,7 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
-        .frame(width: 440)
+        .frame(width: 460)
         .fixedSize()
         .task { await refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -90,25 +92,31 @@ struct SettingsView: View {
     private func refresh() async {
         launchesAtLogin = LoginItem.isOn
         canRecordScreen = CGPreflightScreenCaptureAccess()
-        hasLanguages = await Translator.isReady()
+        hasLanguages = await AppleTranslator.isReady()
     }
 }
 
-final class SettingsWindow: NSWindow {
+final class SettingsWindow: DialogWindow {
+    private let settings: AppSettings
+
     init(settings: AppSettings, shortcut: ShortcutController) {
+        self.settings = settings
         super.init(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         title = "EzTranslate Settings"
         isReleasedWhenClosed = false
-        contentViewController = NSHostingController(rootView: SettingsView(settings: settings, shortcut: shortcut))
+        contentViewController = NSHostingController(
+            rootView: SettingsView(settings: settings, shortcut: shortcut) { [weak self] in self?.setUpGemini() })
         center()
     }
 
-    /// The app has no Window menu, so ⌘W is handled here.
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, event.charactersIgnoringModifiers == "w" {
-            performClose(nil)
-            return true
+    func setUpGemini() {
+        guard attachedSheet == nil else { return }
+        let sheet = DialogWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+        sheet.isReleasedWhenClosed = false
+        let setup = GeminiSetup(settings: settings) { [weak self, weak sheet] in
+            if let sheet { self?.endSheet(sheet) }
         }
-        return super.performKeyEquivalent(with: event)
+        sheet.contentViewController = NSHostingController(rootView: GeminiSetupView(setup: setup))
+        beginSheet(sheet)
     }
 }

@@ -30,6 +30,7 @@ struct CardView: View {
             HStack(spacing: 4) {
                 LanguageBar(model: model)
                 Spacer()
+                if let notice = model.notice { NoticeButton(notice: notice, setUpGemini: model.needsGeminiKey ? model.setUpGemini : nil) }
                 SideSwitch(model: model).padding(.trailing, 4)
                 IconButton("Copy all", symbol: model.copied ? "checkmark" : "doc.on.doc") { model.copy() }
                     .disabled(model.phase != .translated)

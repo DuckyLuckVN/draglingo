@@ -1,8 +1,8 @@
 # EzTranslate
 
 macOS menu bar app: press **⌥⇧T**, drag over any text on screen, read the translation.
-English ↔ Vietnamese, direction auto-detected. Free, offline, no API key: text
-recognition and translation both run on your Mac.
+English ↔ Vietnamese, direction auto-detected. Free, offline, no API key by default: text
+recognition and translation both run on your Mac. Google Gemini is an optional extra.
 
 ## Requirements
 
@@ -32,7 +32,8 @@ allow it again.
 
 ## Use
 
-Press **⌥⇧T** (or menu bar icon → Translate Area) and drag over some text. `Esc` cancels.
+Press **⌥⇧T** (or menu bar icon → Translate Area) and drag over some text.
+A hint follows the pointer until you start. `Esc` or a right-click cancels.
 
 - **In place** (default): the translation is painted over the original text.
 - **As text**: a card with the full text, easier for selecting across paragraphs.
@@ -52,10 +53,28 @@ Menu bar icon → Settings… (`⌘,`):
 
 - **Launch at login** (off by default)
 - **Shortcut**: click, then press new keys; `Esc` cancels
+- **Translator**: see below
 - **Translate**: detect the language, or always translate to Vietnamese or English
 - **Open results**: in the last used view, in place, or as text
 - **Copy translation automatically** (off by default)
 - Status of the Screen Recording permission and the translation languages
+
+### Translators
+
+| | Where the text goes | Notes |
+|---|---|---|
+| Apple Translate (default) | stays on your Mac | steady, sometimes literal |
+| Apple Intelligence | stays on your Mac | often more natural, may change details; must be on in System Settings |
+| Google Gemini | captured text is sent to Google, never the picture | needs internet and your own key |
+
+Common app labels (Save, Log out…) come from a built-in list first. If the chosen translator
+fails, Apple Translate is used and the result shows a warning icon.
+
+**Gemini key:** choosing Google Gemini asks for your own key from <https://aistudio.google.com/apikey>
+and switches only once Google accepts it. The key is stored in your login keychain, never in this
+project or the app. Settings shows its last four characters, with Check, Replace and Delete. On the free tier Google may use the text to improve its
+products and human reviewers may read it, so don't use it for private or work text. Without
+billing set up, going over the free limit gives an error, not a charge.
 
 ## Develop
 
@@ -63,5 +82,5 @@ Menu bar icon → Settings… (`⌘,`):
 
 - `Sources/EzTranslateCore`: text recognition, line joining, language detection, translation, in-place layout and colors
 - `Sources/EzTranslate`: shortcut, area selection, in-place and text views, settings
-- To change the translation engine, edit `Sources/EzTranslateCore/Translator.swift`
+- `Translator.swift` picks the engine; each engine has its own file; `Glossary.swift` lists the app labels
 - `swift scripts/make-icon.swift` regenerates the app icon
