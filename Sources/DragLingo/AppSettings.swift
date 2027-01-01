@@ -36,6 +36,16 @@ enum TranslatorChoice: Hashable, RawRepresentable {
     }
 }
 
+extension TranslatorChoice {
+    var title: String {
+        switch self {
+        case .apple: "Apple Translate"
+        case .appleIntelligence: "Apple Intelligence"
+        case .service(let service): service.title
+        }
+    }
+}
+
 enum OpenIn: String, CaseIterable {
     case lastUsed, lens, text
 }

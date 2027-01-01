@@ -27,6 +27,8 @@ final class ResultModel {
         var styles: [TextStyle]
         var direction: Direction
         var texts: [String]
+        /// Missing in pins from before 0.15.4.
+        var translator: String?
     }
 
     struct Patch {
@@ -54,6 +56,8 @@ final class ResultModel {
     private(set) var copied: Copied?
     /// Set when another translator than the chosen one was used.
     private(set) var notice: String?
+    /// Who is translating, or did.
+    private(set) var translator: String?
     private var needsSetup = false
     /// Opens the setup of the chosen service; nil when that would not help.
     var setUpAgain: (() -> Void)? {
@@ -122,6 +126,7 @@ final class ResultModel {
         toolbarPosition = pin.toolbarPosition
         result = pin.result
         direction = pin.result.direction
+        translator = pin.result.translator
         showsOriginal = pin.showsOriginal
         isMinimized = pin.isMinimized
         isPinned = true
@@ -252,10 +257,13 @@ final class ResultModel {
     }
 
     private func translate() async throws {
+        let chosen = settings.translator.title
+        translator = chosen
         let result = try await Translator.translate(blocks.map(\.text), direction, with: settings.engine())
         try Task.checkCancellation()
         notice = result.notice
         needsSetup = result.needsSetup
+        translator = result.usedFallback ? TranslatorChoice.apple.title : chosen
         show(result.texts)
         onTranslated?()
         if settings.copiesAutomatically { copy() }
@@ -273,7 +281,7 @@ final class ResultModel {
             Patch(text: texts[index], placement: placements[index], colors: colors[index], style: styles[index],
                   picture: pictures[index].map { ($0.image, points($0.area)) })
         }
-        result = Result(blocks: blocks, colors: colors, clearAreas: clearAreas, styles: styles, direction: direction, texts: texts)
+        result = Result(blocks: blocks, colors: colors, clearAreas: clearAreas, styles: styles, direction: direction, texts: texts, translator: translator)
         phase = .translated
     }
 }

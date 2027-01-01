@@ -31,7 +31,7 @@ private struct Broken: LocalizedError { var errorDescription: String? { "It brok
     #expect(gaps.notice != nil)
 
     let failed = try await Translator.translate(["One"], .englishToVietnamese, chosen: { _ in throw Broken() }, fallback: { _ in ["Một"] })
-    #expect(failed == TranslationResult(texts: ["Một"], notice: "It broke. Apple Translate was used instead."))
+    #expect(failed == TranslationResult(texts: ["Một"], notice: "It broke. Apple Translate was used instead.", usedFallback: true))
 }
 
 private func gemini(_ status: Int, _ body: String) -> GeminiTranslator {

@@ -95,10 +95,26 @@ struct ResultPanelTests {
         defer { panel.close() }
         #expect(model.visibleText == "Chào buổi sáng")
         #expect(model.notice?.contains("Gemini needs a key") == true)
+        // Names who really did it.
+        #expect(model.translator == "Apple Translate")
         var asked: AIService?
         model.setUpService = { asked = $0 }
         model.setUpAgain?()
         #expect(asked == .gemini)
+    }
+
+    @Test func namesTheTranslatorWhileWorkingAndAfter() async throws {
+        settings.translator = .service(.script)
+        let script = FileManager.default.temporaryDirectory.appending(path: "hook-\(UUID().uuidString).sh")
+        try Data("#!/bin/sh\nsleep 1\necho '{\"translations\":[\"Xin chào\"]}'".utf8).write(to: script)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        _ = settings.save(try #require(AIConnection.script(script)))
+        let model = makeModel()
+        model.start()
+        for _ in 0..<200 where model.translator == nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.phase == .working && model.translator == AIService.script.title)
+        for _ in 0..<200 where model.phase == .working { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(model.visibleText == "Xin chào" && model.translator == AIService.script.title)
     }
 
     @Test func leavesClipboardAloneByDefault() async throws {

@@ -15,13 +15,20 @@ struct LanguageBar: View {
     let model: ResultModel
 
     var body: some View {
-        HStack(spacing: 4) {
-            Text(model.direction.sourceName).foregroundStyle(.secondary)
-            IconButton("Swap languages", symbol: "arrow.left.arrow.right") { model.swap() }
-                .disabled(model.phase != .translated)
-            Text(model.direction.targetName)
+        VStack(alignment: .leading, spacing: -5) {
+            HStack(spacing: 4) {
+                Text(model.direction.sourceName).foregroundStyle(.secondary)
+                IconButton("Swap languages", symbol: "arrow.left.arrow.right") { model.swap() }
+                    .disabled(model.phase != .translated)
+                Text(model.direction.targetName)
+            }
+            .font(.callout.weight(.medium))
+            if let translator = model.translator {
+                Text(model.phase == .working ? "Translating with \(translator)…" : "by \(translator)")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .allowsHitTesting(false)
+            }
         }
-        .font(.callout.weight(.medium))
         .lineLimit(1)
         .fixedSize()
     }

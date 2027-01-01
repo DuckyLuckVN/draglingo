@@ -60,6 +60,7 @@ struct PinStoreTests {
         #expect(one.isVisible && one.frame == frame)
         #expect(one.model.visibleText == "Chào buổi sáng" && one.model.original == "Good morning")
         #expect(one.model.patches.map(\.placement) == placements)
+        #expect(one.model.translator == "Apple Translate")
         #expect(one.model.capture.image.width == first.model.capture.image.width)
         #expect(two.model.isMinimized && !two.isVisible && two.model.mode == .text && two.model.showsOriginal)
 

@@ -14,6 +14,8 @@ public struct TranslationResult: Equatable, Sendable {
     public let notice: String?
     /// The key is missing or no longer accepted, or the script has changed.
     public var needsSetup = false
+    /// Apple Translate did all of it, because the chosen engine could not.
+    public var usedFallback = false
 }
 
 public enum Translator {
@@ -35,16 +37,19 @@ public enum Translator {
         var output = texts.map { Glossary.translation(of: $0, direction) }
         var notice: String?
         var needsSetup = false
+        var usedFallback = false
 
         var missing = output.indices.filter { output[$0] == nil }
         if !missing.isEmpty {
             do {
                 if let results = try await chosen(missing.map { texts[$0] }) {
                     for (index, result) in zip(missing, results) { output[index] = result }
+                    usedFallback = missing.allSatisfy { output[$0] == nil }
                     if missing.contains(where: { output[$0] == nil }) { notice = "Some text was translated by Apple Translate instead." }
                 }
             } catch {
                 try Task.checkCancellation()
+                usedFallback = true
                 needsSetup = [.noKey, .badKey, .changed].contains((error as? ServiceError)?.kind)
                 notice = "\(error.localizedDescription) Apple Translate was used instead."
             }
@@ -54,7 +59,7 @@ public enum Translator {
         if !missing.isEmpty {
             for (index, result) in zip(missing, try await fallback(missing.map { texts[$0] })) { output[index] = result }
         }
-        return TranslationResult(texts: output.map { $0 ?? "" }, notice: notice, needsSetup: needsSetup)
+        return TranslationResult(texts: output.map { $0 ?? "" }, notice: notice, needsSetup: needsSetup, usedFallback: usedFallback)
     }
 }
 
