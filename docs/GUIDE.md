@@ -49,8 +49,13 @@ Menu bar icon → Settings… (`⌘,`):
 
 ## Update
 
-Quit DragLingo, download the new version, drag it to Applications and choose **Replace**. Your
-settings and keys stay.
+Click **Update** in the message about a new version, or in Settings. DragLingo downloads it, checks that
+it has the same certificate, replaces itself and reopens. Settings and keys stay, but pinned
+translations close. If anything fails, the old version stays.
+
+**Install them automatically** (off by default) does this without asking, when nothing is open or pinned.
+
+By hand: quit DragLingo, download the new version, drag it to Applications and choose **Replace**.
 
 ### Games, videos and photos
 

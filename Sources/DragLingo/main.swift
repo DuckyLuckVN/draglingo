@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let updates = Updates()
     private var updateItem: NSMenuItem?
     private var updateWindow: UpdateWindow?
+    private var isAnnouncing = false
     private var isCapturing = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -25,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         closePinned.target = self
         closePinnedItem = closePinned
         menu.addItem(.separator())
-        let update = menu.addItem(withTitle: "", action: #selector(downloadUpdate), keyEquivalent: "")
+        let update = menu.addItem(withTitle: "", action: #selector(showUpdate), keyEquivalent: "")
         update.target = self
         updateItem = update
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
@@ -41,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = item
 
         updates.onFound = { [weak self] in self?.announce($0) }
+        updates.show = { [weak self] in self?.showUpdate() }
         updates.start()
 
         if let problem = shortcut.problem {
@@ -52,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         closePinnedItem?.isHidden = !results.hasPinned
         updateItem?.isHidden = !updates.isOn || updates.available == nil
-        updateItem?.title = "Download Version \(updates.available?.description ?? "")…"
+        updateItem?.title = "New Version \(updates.available?.description ?? "")…"
         let key = settings.shortcut.key
         menu.items.first?.keyEquivalent = key.count == 1 ? key.lowercased() : ""
         menu.items.first?.keyEquivalentModifierMask = settings.shortcut.menuModifiers
@@ -60,17 +62,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func closePinned() { results.closePinned() }
 
-    @objc private func downloadUpdate() { updates.openDownloadPage() }
+    @objc private func showUpdate() {
+        guard let version = updates.available else { return }
+        updates.forgetFailure()
+        presentUpdate(version)
+        NSApp.activate()
+        updateWindow?.makeKey()
+    }
+
+    private func presentUpdate(_ version: Version) {
+        let window = UpdateWindow(updates: updates, version: version, hasPinned: results.hasPinned)
+        updateWindow?.close()
+        updateWindow = window
+        updates.messageWasShown(version)
+        // Visible, but without taking the keyboard from what the user is doing.
+        window.orderFrontRegardless()
+    }
+
+    /// Nothing the user would lose or notice when the app reopens.
+    private var isIdle: Bool {
+        !isCapturing && results.panels.isEmpty && settingsWindow?.isVisible != true && updateWindow?.isVisible != true
+    }
 
     private func announce(_ version: Version) {
+        guard !isAnnouncing else { return }
+        isAnnouncing = true
         Task {
+            defer { isAnnouncing = false }
+            while updates.installsAutomatically, updates.canInstall, updates.isOn {
+                if isIdle {
+                    await updates.installNow()
+                    break
+                }
+                try? await Task.sleep(for: .seconds(5))
+            }
             // Never in the middle of selecting an area.
             while isCapturing { try? await Task.sleep(for: .seconds(1)) }
-            let window = UpdateWindow(updates: updates, version: version)
-            updateWindow?.close()
-            updateWindow = window
-            // Visible, but without taking the keyboard from what the user is doing.
-            window.orderFrontRegardless()
+            if updates.isOn, updates.needsMessage(version) { presentUpdate(version) }
         }
     }
 

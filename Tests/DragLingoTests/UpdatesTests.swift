@@ -9,14 +9,19 @@ final class UpdatesTests {
     private var newest: String? = "0.14.0"
     private var requests = 0
     private var announced: [String] = []
+    private var installed: [String] = []
+    private var installProblem: UpdateInstaller.Problem?
 
     private func makeUpdates(_ current: String = "0.13.0") -> Updates {
         let updates = Updates(defaults: defaults, current: Version(current)) { [self] in
             requests += 1
             guard let newest, let version = Version(newest) else { throw URLError(.notConnectedToInternet) }
             return version
+        } install: { [self] version in
+            if let installProblem { throw installProblem }
+            installed.append(version.description)
         }
-        updates.onFound = { [self] (version: Version) in announced.append(version.description) }
+        updates.onFound = { [self] (version: Version) in announced.append(version.description); updates.messageWasShown(version) }
         return updates
     }
 
@@ -64,6 +69,36 @@ final class UpdatesTests {
         newest = "0.14.0"
         await updates.checkIfDue()
         #expect(announced == ["0.14.0"])
+    }
+
+    @Test func automaticInstallIsOffAtFirstAndAsksDaily() async {
+        let updates = makeUpdates(), start = Date.now
+        #expect(!updates.installsAutomatically)
+        updates.installsAutomatically = true
+        #expect(makeUpdates().installsAutomatically)
+        // Keeps trying, since it may have had to wait for open results.
+        await updates.checkIfDue(now: start)
+        await updates.checkIfDue(now: start + Updates.interval)
+        #expect(announced == ["0.14.0", "0.14.0"])
+        updates.isOn = false
+        await updates.checkIfDue(now: start + Updates.interval * 2)
+        #expect(announced.count == 2)
+    }
+
+    @Test func failedInstallExplainsAndCanBeRetried() async {
+        let updates = makeUpdates()
+        await updates.installNow()
+        #expect(installed.isEmpty)
+        await updates.checkIfDue()
+        installProblem = .notGenuine
+        await updates.installNow()
+        guard case .failed(let problem) = updates.progress else { Issue.record("should fail"); return }
+        #expect(problem.contains("not a genuine"))
+        installProblem = nil
+        updates.forgetFailure()
+        #expect(updates.progress == .none)
+        await updates.installNow()
+        #expect(installed == ["0.14.0"])
     }
 
     @Test func wrongClockDoesNotStopChecks() async {

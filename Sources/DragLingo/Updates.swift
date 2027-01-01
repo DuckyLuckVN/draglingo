@@ -5,10 +5,17 @@ import SwiftUI
 @MainActor
 @Observable
 final class Updates {
+    enum Progress: Equatable {
+        case none, installing, failed(String)
+    }
+
     static let interval: TimeInterval = 24 * 60 * 60
 
     /// Off means GitHub is never asked, except by Check Now.
     var isOn: Bool { didSet { defaults.set(!isOn, forKey: "hidesUpdates") } }
+    /// Installs new versions without asking, when nothing is open.
+    var installsAutomatically: Bool { didSet { defaults.set(installsAutomatically, forKey: "installsUpdates") } }
+    private(set) var progress = Progress.none
     private(set) var latest: Version? { didSet { defaults.set(latest?.description, forKey: "latestVersion") } }
     let current: Version?
 
@@ -18,18 +25,27 @@ final class Updates {
         return latest
     }
 
-    /// Called once for each new version.
+    /// Whether this copy of the app can replace itself. Otherwise people download the new version.
+    var canInstall: Bool { install != nil }
+
+    /// Called once for each new version, and daily while it waits to be installed automatically.
     @ObservationIgnored var onFound: ((Version) -> Void)?
+    /// Shows the message about the new version.
+    @ObservationIgnored var show: (() -> Void)?
+    @ObservationIgnored private let install: ((Version) async throws -> Void)?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let fetch: () async throws -> Version
     @ObservationIgnored private var timer: Task<Void, Never>?
 
     init(defaults: UserDefaults = .standard,
          current: Version? = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap(Version.init),
-         fetch: @escaping () async throws -> Version = { try await Version.latest() }) {
+         fetch: @escaping () async throws -> Version = { try await Version.latest() },
+         install: ((Version) async throws -> Void)? = Updates.installAndReopen()) {
         self.defaults = defaults
         self.current = current
         self.fetch = fetch
+        self.install = install
+        installsAutomatically = defaults.bool(forKey: "installsUpdates")
         isOn = !defaults.bool(forKey: "hidesUpdates")
         latest = defaults.string(forKey: "latestVersion").flatMap(Version.init)
     }
@@ -55,9 +71,36 @@ final class Updates {
         defaults.set(now, forKey: "lastUpdateCheck")
         latest = found
         // It may have been turned off while waiting for the answer.
-        guard isOn, let available, defaults.string(forKey: "announcedVersion") != available.description else { return }
-        defaults.set(available.description, forKey: "announcedVersion")
+        guard isOn, let available, needsMessage(available) || (installsAutomatically && canInstall) else { return }
         onFound?(available)
+    }
+
+    func needsMessage(_ version: Version) -> Bool { defaults.string(forKey: "announcedVersion") != version.description }
+    func messageWasShown(_ version: Version) { defaults.set(version.description, forKey: "announcedVersion") }
+
+    /// Lets the user try again.
+    func forgetFailure() { if progress != .installing { progress = .none } }
+
+    /// Downloads, checks and replaces the app, which then reopens. Returns only when that failed.
+    func installNow() async {
+        guard let available, let install, progress != .installing else { return }
+        progress = .installing
+        do {
+            try await install(available)
+        } catch {
+            progress = .failed(error.localizedDescription)
+        }
+    }
+
+    nonisolated static func installAndReopen() -> ((Version) async throws -> Void)? {
+        guard let installer = UpdateInstaller.forThisApp() else { return nil }
+        return { version in
+            try await installer.install(version)
+            await MainActor.run {
+                try? installer.reopenAfterQuitting()
+                NSApp.terminate(nil)
+            }
+        }
     }
 
     func checkNow() async throws { latest = try await fetch() }
@@ -69,6 +112,8 @@ final class Updates {
 struct UpdateView: View {
     @Bindable var updates: Updates
     let version: Version
+    /// Pinned translations are lost when the app reopens.
+    var hasPinned = false
     let close: () -> Void
 
     var body: some View {
@@ -82,15 +127,27 @@ struct UpdateView: View {
                     }
                 }
             }
+            switch updates.progress {
+            case .none: if hasPinned, updates.canInstall { Text("Updating closes your pinned translations.").foregroundStyle(.secondary) }
+            case .installing: Text("Updating. DragLingo will reopen by itself.").foregroundStyle(.secondary)
+            case .failed(let problem):
+                Text("\(problem) You can download it yourself instead.").foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
             Toggle("Don’t tell me about new versions", isOn: Binding(get: { !updates.isOn }, set: { updates.isOn = !$0 }))
             HStack {
                 Spacer()
-                Button("Later", action: close).keyboardShortcut(.cancelAction)
-                Button("Download") {
-                    updates.openDownloadPage()
-                    close()
+                if updates.progress == .installing { ProgressView().controlSize(.small).padding(.trailing, 4) }
+                Button("Later", action: close).keyboardShortcut(.cancelAction).disabled(updates.progress == .installing)
+                if updates.canInstall, updates.progress == .none || updates.progress == .installing {
+                    Button("Update") { Task { await updates.installNow() } }
+                        .keyboardShortcut(.defaultAction).disabled(updates.progress == .installing)
+                } else {
+                    Button("Download") {
+                        updates.openDownloadPage()
+                        close()
+                    }
+                    .keyboardShortcut(.defaultAction)
                 }
-                .keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
@@ -100,12 +157,12 @@ struct UpdateView: View {
 }
 
 final class UpdateWindow: DialogWindow {
-    init(updates: Updates, version: Version) {
+    init(updates: Updates, version: Version, hasPinned: Bool) {
         super.init(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         title = "New Version"
         isReleasedWhenClosed = false
         level = .floating
-        contentViewController = NSHostingController(rootView: UpdateView(updates: updates, version: version) { [weak self] in self?.close() })
+        contentViewController = NSHostingController(rootView: UpdateView(updates: updates, version: version, hasPinned: hasPinned) { [weak self] in self?.close() })
         center()
     }
 }
@@ -121,9 +178,16 @@ struct UpdateSection: View {
                 Text("Tell me about new versions")
                 Text("Asks GitHub once a day")
             }
+            if updates.canInstall {
+                Toggle(isOn: $updates.installsAutomatically) {
+                    Text("Install them automatically")
+                    Text("Reopens DragLingo when nothing is open or pinned")
+                }
+                .disabled(!updates.isOn)
+            }
             LabeledContent {
                 if updates.available != nil {
-                    Button("Download") { updates.openDownloadPage() }
+                    Button(updates.canInstall ? "Update…" : "Download…") { updates.show?() }
                 } else {
                     Button("Check Now", action: check).disabled(isChecking)
                 }
