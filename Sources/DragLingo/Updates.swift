@@ -256,7 +256,7 @@ struct UpdatedView: View {
                     }
                 VStack(alignment: .leading, spacing: 3) {
                     Text("DragLingo is now \(version.description)").font(.headline)
-                    Text("It is ready in the menu bar.").foregroundStyle(.secondary)
+                    Text("Your settings and pins are still here.").foregroundStyle(.secondary)
                 }
             }
             HStack {
