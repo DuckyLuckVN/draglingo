@@ -6,8 +6,10 @@ import SwiftUI
 @Observable
 final class Updates {
     enum Progress: Equatable {
-        case none, installing, failed(String)
+        case none, installing(UpdateInstaller.Stage), failed(String)
     }
+
+    typealias Install = (Version, _ onStage: @escaping @Sendable (UpdateInstaller.Stage) -> Void) async throws -> Void
 
     static let interval: TimeInterval = 24 * 60 * 60
 
@@ -16,6 +18,9 @@ final class Updates {
     /// Installs new versions without asking, when nothing is open.
     var installsAutomatically: Bool { didSet { defaults.set(installsAutomatically, forKey: "installsUpdates") } }
     private(set) var progress = Progress.none
+    var isInstalling: Bool { if case .installing = progress { true } else { false } }
+    /// Only while downloading; after that it takes a moment and must not stop halfway.
+    var canCancel: Bool { if case .installing(.downloading) = progress { true } else { false } }
     private(set) var latest: Version? { didSet { defaults.set(latest?.description, forKey: "latestVersion") } }
     let current: Version?
 
@@ -32,15 +37,16 @@ final class Updates {
     @ObservationIgnored var onFound: ((Version) -> Void)?
     /// Shows the message about the new version.
     @ObservationIgnored var show: (() -> Void)?
-    @ObservationIgnored private let install: ((Version) async throws -> Void)?
+    @ObservationIgnored private let install: Install?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let fetch: () async throws -> Version
+    @ObservationIgnored private var installing: Task<Void, Error>?
     @ObservationIgnored private var timer: Task<Void, Never>?
 
     init(defaults: UserDefaults = .standard,
          current: Version? = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap(Version.init),
          fetch: @escaping () async throws -> Version = { try await Version.latest() },
-         install: ((Version) async throws -> Void)? = Updates.installAndReopen()) {
+         install: Install? = Updates.installAndReopen()) {
         self.defaults = defaults
         self.current = current
         self.fetch = fetch
@@ -79,23 +85,47 @@ final class Updates {
     func messageWasShown(_ version: Version) { defaults.set(version.description, forKey: "announcedVersion") }
 
     /// Lets the user try again.
-    func forgetFailure() { if progress != .installing { progress = .none } }
+    func forgetFailure() { if !isInstalling { progress = .none } }
 
     /// Downloads, checks and replaces the app, which then reopens. Returns only when that failed.
     func installNow() async {
-        guard let available, let install, progress != .installing else { return }
-        progress = .installing
+        guard let available, let install, !isInstalling else { return }
+        progress = .installing(.downloading(0))
+        let task = Task {
+            try await install(available) { stage in
+                // In order, unlike separate tasks.
+                DispatchQueue.main.async { MainActor.assumeIsolated { if self.isInstalling { self.progress = .installing(stage) } } }
+            }
+        }
+        installing = task
         do {
-            try await install(available)
+            try await task.value
+        } catch is CancellationError {
+            progress = .none
         } catch {
             progress = .failed(error.localizedDescription)
         }
     }
 
-    nonisolated static func installAndReopen() -> ((Version) async throws -> Void)? {
+    func cancel() { if canCancel { installing?.cancel() } }
+
+    /// Whether this is the first start after an update the user should hear about. Asks only once.
+    func wasJustUpdated() -> Bool {
+        guard let current else { return false }
+        let last = defaults.string(forKey: "lastVersion").flatMap(Version.init)
+        defaults.set(current.description, forKey: "lastVersion")
+        // Before 0.15.2 only the version named in the update message was saved.
+        let isNew = last.map { $0 < current } ?? (defaults.string(forKey: "announcedVersion") == current.description)
+        return isNew && !installsAutomatically
+    }
+
+    nonisolated static func installAndReopen() -> Install? {
         guard let installer = UpdateInstaller.forThisApp() else { return nil }
-        return { version in
-            try await installer.install(version)
+        return { version, onStage in
+            try await installer.install(version, onStage: onStage)
+            onStage(.reopening)
+            // Long enough to read why the app is about to disappear.
+            try? await Task.sleep(for: .seconds(1))
             await MainActor.run {
                 try? UpdateInstaller.reopenAfterQuitting(Bundle.main.bundleURL)
                 NSApp.terminate(nil)
@@ -133,19 +163,23 @@ struct UpdateView: View {
             }
             switch updates.progress {
             case .none: EmptyView()
-            case .installing: Text("Updating. DragLingo will reopen by itself.").foregroundStyle(.secondary)
+            case .installing(let stage): UpdateSteps(stage: stage)
             case .failed(let problem):
                 Text("\(problem) You can download it yourself instead.").foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
-            Toggle("Don’t tell me about new versions", isOn: Binding(get: { !updates.isOn }, set: { updates.isOn = !$0 }))
+            if !updates.isInstalling {
+                Toggle("Don’t tell me about new versions", isOn: Binding(get: { !updates.isOn }, set: { updates.isOn = !$0 }))
+            }
             HStack {
                 Spacer()
-                if updates.progress == .installing { ProgressView().controlSize(.small).padding(.trailing, 4) }
-                Button("Later", action: close).keyboardShortcut(.cancelAction).disabled(updates.progress == .installing)
-                if updates.canInstall, updates.progress == .none || updates.progress == .installing {
-                    Button("Update") { Task { await updates.installNow() } }
-                        .keyboardShortcut(.defaultAction).disabled(updates.progress == .installing)
+                if updates.isInstalling {
+                    Button("Cancel") { updates.cancel() }.keyboardShortcut(.cancelAction).disabled(!updates.canCancel)
                 } else {
+                    Button("Later", action: close).keyboardShortcut(.cancelAction)
+                }
+                if updates.canInstall, updates.progress == .none {
+                    Button("Update") { Task { await updates.installNow() } }.keyboardShortcut(.defaultAction)
+                } else if !updates.isInstalling {
                     Button("Download") {
                         updates.openDownloadPage()
                         close()
@@ -160,7 +194,96 @@ struct UpdateView: View {
     }
 }
 
+/// What the update is doing now, and what comes next.
+private struct UpdateSteps: View {
+    let stage: UpdateInstaller.Stage
+
+    private var current: Int {
+        switch stage {
+        case .downloading: 0
+        case .checking: 1
+        case .replacing: 2
+        case .reopening: 3
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            if case .downloading(let part) = stage {
+                step(0, "Downloading… \(Int(part * 100))%")
+                ProgressView(value: min(max(part, 0), 1)).tint(.brand).padding(.leading, 26)
+            } else {
+                step(0, "Downloaded")
+            }
+            step(1, current > 1 ? "Checked that it is genuine" : "Check that it is genuine")
+            step(2, current > 2 ? "Installed" : "Install")
+            step(3, "Reopen DragLingo")
+            Text("Your settings and pins stay.").font(.callout).foregroundStyle(.secondary).padding(.top, 2)
+        }
+        .animation(.easeOut(duration: 0.2), value: current)
+    }
+
+    private func step(_ index: Int, _ title: String) -> some View {
+        HStack(spacing: 8) {
+            Group {
+                if index < current {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                } else if index == current {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "circle").foregroundStyle(.tertiary)
+                }
+            }
+            .frame(width: 18, height: 18)
+            Text(title).monospacedDigit().fontWeight(index == current ? .semibold : .regular)
+                .foregroundStyle(index > current ? .secondary : .primary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Shown once after the app reopens as a new version.
+struct UpdatedView: View {
+    let version: Version
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 14) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 52, height: 52)
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(.white, .green)
+                    }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("DragLingo is now \(version.description)").font(.headline)
+                    Text("It is ready in the menu bar.").foregroundStyle(.secondary)
+                }
+            }
+            HStack {
+                Spacer()
+                Button("What’s New") {
+                    NSWorkspace.shared.open(Version.downloadPage)
+                    close()
+                }
+                Button("OK", action: close).keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 360)
+        .fixedSize()
+    }
+}
+
 final class UpdateWindow: DialogWindow {
+    init(updatedTo version: Version) {
+        super.init(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        title = "Updated"
+        isReleasedWhenClosed = false
+        level = .floating
+        contentViewController = NSHostingController(rootView: UpdatedView(version: version) { [weak self] in self?.close() })
+        center()
+    }
+
     init(updates: Updates, version: Version) {
         super.init(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         title = "New Version"

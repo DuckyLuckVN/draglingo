@@ -46,7 +46,7 @@ struct UpdateInstallerTests {
     private func install(_ version: String = "2.0", from image: URL) async throws -> (problem: UpdateInstaller.Problem?, installed: String?) {
         var problem: UpdateInstaller.Problem?
         do {
-            try await UpdateInstaller(app: app, requirement: requirement) { _ in image }.install(#require(Version(version)))
+            try await UpdateInstaller(app: app, requirement: requirement) { _, _ in image }.install(#require(Version(version)))
         } catch { problem = error as? UpdateInstaller.Problem }
         #expect(!FileManager.default.fileExists(atPath: image.path))
         #expect(try FileManager.default.contentsOfDirectory(atPath: app.deletingLastPathComponent().path) == ["DragLingo.app"])
@@ -85,8 +85,35 @@ struct UpdateInstallerTests {
         try Data("not a disk image".utf8).write(to: junk)
         #expect(try await install(from: junk) == (.unreadable, "1.0"))
         await #expect(throws: UpdateInstaller.Problem.download) {
-            try await UpdateInstaller(app: app, requirement: requirement) { _ in throw URLError(.notConnectedToInternet) }.install(#require(Version("2.0")))
+            try await UpdateInstaller(app: app, requirement: requirement) { _, _ in throw URLError(.notConnectedToInternet) }.install(#require(Version("2.0")))
         }
+    }
+
+    @Test func reportsEachStageInOrder() async throws {
+        try makeApp(at: app, version: "1.0")
+        let source = folder.appending(path: "source"), image = folder.appending(path: "new.dmg")
+        try makeApp(at: source.appending(path: "DragLingo.app"), version: "2.0")
+        #expect(try run("/usr/bin/hdiutil", "create", "-quiet", "-fs", "HFS+", "-srcfolder", source.path, image.path) == 0)
+        let (stages, report) = AsyncStream.makeStream(of: UpdateInstaller.Stage.self)
+        try await UpdateInstaller(app: app, requirement: requirement) { _, progress in
+            progress(0.5)
+            return image
+        }.install(#require(Version("2.0"))) { report.yield($0) }
+        report.finish()
+        var seen: [UpdateInstaller.Stage] = []
+        for await stage in stages { seen.append(stage) }
+        #expect(seen == [.downloading(0), .downloading(0.5), .checking, .replacing])
+    }
+
+    @Test func cancellingTheDownloadIsNotAProblem() async throws {
+        try makeApp(at: app, version: "1.0")
+        let installer = UpdateInstaller(app: app, requirement: requirement) { _, _ in
+            try await Task.sleep(for: .seconds(30))
+            throw URLError(.timedOut)
+        }
+        let task = Task { try await installer.install(#require(Version("2.0"))) }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
     }
 
     @Test func testBuildsAreNeverReplaced() {

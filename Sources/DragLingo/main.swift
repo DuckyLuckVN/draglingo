@@ -51,7 +51,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         results.onTranslated = { [weak self] in self?.welcome.translated() }
         results.restore(settings: settings, prepare: prepare)
         results.panels.forEach { $0.keepReachable() }
-        if welcome.shouldOpen(canRecordScreen: CGPreflightScreenCaptureAccess()) { showWelcome() }
+        // Always asked, because it also remembers the current version.
+        let wasUpdated = updates.wasJustUpdated()
+        if welcome.shouldOpen(canRecordScreen: CGPreflightScreenCaptureAccess()) {
+            showWelcome()
+        } else if wasUpdated, let version = updates.current {
+            let window = UpdateWindow(updatedTo: version)
+            updateWindow = window
+            window.orderFrontRegardless()
+        }
 
         if let problem = shortcut.problem {
             alert("Shortcut unavailable", "\(problem). Choose another one in Settings, or use the menu bar icon.")
@@ -113,6 +121,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func showUpdate() {
         guard let version = updates.available else { return }
+        // Keep showing an update that is already under way.
+        if updates.isInstalling, let updateWindow {
+            NSApp.activate()
+            return updateWindow.makeKeyAndOrderFront(nil)
+        }
         updates.forgetFailure()
         presentUpdate(version)
         NSApp.activate()

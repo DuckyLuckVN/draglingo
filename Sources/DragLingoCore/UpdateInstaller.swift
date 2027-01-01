@@ -18,13 +18,21 @@ public struct UpdateInstaller: Sendable {
         }
     }
 
+    public enum Stage: Equatable, Sendable {
+        /// 0...1
+        case downloading(Double)
+        case checking, replacing, reopening
+    }
+
+    typealias Download = @Sendable (Version, _ progress: @escaping @Sendable (Double) -> Void) async throws -> URL
+
     let app: URL
     /// What the new app's signature must satisfy, in Apple's requirement language.
     let requirement: String
     /// Returns a downloaded disk image, which is deleted afterwards.
-    let download: @Sendable (Version) async throws -> URL
+    let download: Download
 
-    init(app: URL, requirement: String, download: @escaping @Sendable (Version) async throws -> URL = { try await Self.download($0) }) {
+    init(app: URL, requirement: String, download: @escaping Download = { try await Self.download($0, progress: $1) }) {
         self.app = app
         self.requirement = requirement
         self.download = download
@@ -52,18 +60,25 @@ public struct UpdateInstaller: Sendable {
     }
 
     /// Leaves the old app in place unless everything succeeds.
-    public func install(_ version: Version) async throws {
+    public func install(_ version: Version, onStage: @escaping @Sendable (Stage) -> Void = { _ in }) async throws {
+        onStage(.downloading(0))
         let image: URL
-        do { image = try await download(version) } catch { throw Problem.download }
+        do {
+            image = try await download(version) { onStage(.downloading($0)) }
+        } catch {
+            try Task.checkCancellation()
+            throw Problem.download
+        }
         defer { try? FileManager.default.removeItem(at: image) }
         try Task.checkCancellation()
+        onStage(.checking)
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             // Waits for other programs, so it needs its own thread.
-            DispatchQueue.global(qos: .userInitiated).async { continuation.resume(with: Result { try replace(with: image, version) }) }
+            DispatchQueue.global(qos: .userInitiated).async { continuation.resume(with: Result { try replace(with: image, version, onStage) }) }
         }
     }
 
-    private func replace(with image: URL, _ version: Version) throws {
+    private func replace(with image: URL, _ version: Version, _ onStage: (Stage) -> Void) throws {
         let files = FileManager.default
         // On the same disk as the app, so the final step is all or nothing.
         guard let folder = try? files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: app, create: true)
@@ -86,6 +101,7 @@ public struct UpdateInstaller: Sendable {
             guard let current = Version("\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)"), current >= needed
             else { throw Problem.needsNewerSystem }
         }
+        onStage(.replacing)
         do { _ = try files.replaceItemAt(app, withItemAt: new, options: .usingNewMetadataOnly) } catch { throw Problem.notReplaced }
     }
 
@@ -118,7 +134,7 @@ public struct UpdateInstaller: Sendable {
         try process.run()
     }
 
-    private static func download(_ version: Version) async throws -> URL {
+    static func download(_ version: Version, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
         let address = "https://github.com/DuckyLuckVN/draglingo/releases/download/v\(version)/DragLingo-\(version).dmg"
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 30
@@ -127,11 +143,24 @@ public struct UpdateInstaller: Sendable {
         defer { session.finishTasksAndInvalidate() }
         var request = URLRequest(url: URL(string: address)!)
         request.setValue("DragLingo", forHTTPHeaderField: "User-Agent")
-        let (file, response) = try await session.download(for: request)
+        let (file, response) = try await session.download(for: request, delegate: DownloadProgress(progress))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Problem.download }
         // The temporary file may go away, and disk images are recognized by their name.
         let image = URL.temporaryDirectory.appending(path: "DragLingo-\(UUID().uuidString).dmg")
         try FileManager.default.moveItem(at: file, to: image)
         return image
+    }
+}
+
+/// Follows a download, which the async call alone does not report.
+private final class DownloadProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let report: @Sendable (Double) -> Void
+    /// Set once, before the download begins.
+    private var observation: NSKeyValueObservation?
+
+    init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        observation = task.progress.observe(\.fractionCompleted) { [report] progress, _ in report(progress.fractionCompleted) }
     }
 }

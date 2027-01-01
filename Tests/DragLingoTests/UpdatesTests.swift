@@ -17,7 +17,7 @@ final class UpdatesTests {
             requests += 1
             guard let newest, let version = Version(newest) else { throw URLError(.notConnectedToInternet) }
             return version
-        } install: { [self] version in
+        } install: { [self] version, _ in
             if let installProblem { throw installProblem }
             installed.append(version.description)
         }
@@ -108,6 +108,49 @@ final class UpdatesTests {
         #expect(updates.progress == .none)
         await updates.installNow()
         #expect(installed == ["0.14.0"])
+    }
+
+    @Test func showsProgressAndCanBeCancelledOnlyWhileDownloading() async throws {
+        defaults.set("0.14.0", forKey: "latestVersion")
+        let (steps, next) = AsyncStream.makeStream(of: Void.self)
+        let updates = Updates(defaults: defaults, current: Version("0.13.0"), fetch: { throw URLError(.timedOut) }) { _, onStage in
+            onStage(.downloading(0.4))
+            for await _ in steps { onStage(.checking) }
+            try Task.checkCancellation()
+        }
+        let install = Task { await updates.installNow() }
+        for _ in 0..<100 where updates.progress != .installing(.downloading(0.4)) { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(updates.progress == .installing(.downloading(0.4)) && updates.canCancel)
+        next.yield()
+        for _ in 0..<100 where updates.canCancel { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(updates.progress == .installing(.checking))
+        // Too late now.
+        updates.cancel()
+        #expect(updates.isInstalling)
+        next.finish()
+        await install.value
+
+        let slow = Updates(defaults: defaults, current: Version("0.13.0"), fetch: { throw URLError(.timedOut) }) { _, _ in try await Task.sleep(for: .seconds(30)) }
+        let second = Task { await slow.installNow() }
+        for _ in 0..<100 where !slow.canCancel { try await Task.sleep(for: .milliseconds(10)) }
+        slow.cancel()
+        await second.value
+        #expect(slow.progress == .none)
+    }
+
+    @Test func saysOnceThatItWasUpdated() {
+        #expect(!makeUpdates("0.15.1").wasJustUpdated())
+        #expect(makeUpdates("0.15.2").wasJustUpdated())
+        #expect(!makeUpdates("0.15.2").wasJustUpdated())
+        // Going back to an old version is not an update.
+        #expect(!makeUpdates("0.15.1").wasJustUpdated())
+        makeUpdates().installsAutomatically = true
+        #expect(!makeUpdates("0.15.3").wasJustUpdated())
+    }
+
+    @Test func saysSoAfterUpdatingFromAVersionThatDidNotRememberItself() {
+        defaults.set("0.15.2", forKey: "announcedVersion")
+        #expect(makeUpdates("0.15.2").wasJustUpdated())
     }
 
     @Test func wrongClockDoesNotStopChecks() async {
