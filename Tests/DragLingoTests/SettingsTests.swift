@@ -8,7 +8,7 @@ struct SettingsTests {
     private let defaults = UserDefaults(suiteName: "test.\(UUID().uuidString)")!
 
     @Test func startsWithTodaysBehavior() async {
-        let settings = AppSettings(defaults: defaults, geminiKey: .temporary())
+        let settings = AppSettings(defaults: defaults, keys: { _ in .temporary() })
         #expect(settings.shortcut.label == "⌥⇧T")
         #expect(await settings.engine() == .apple)
         #expect(settings.translateTo.direction == nil)
@@ -19,18 +19,18 @@ struct SettingsTests {
 
     @Test func remembersEverything() {
         let new = Shortcut(keyCode: kVK_ANSI_L, modifiers: controlKey | cmdKey, key: "L")
-        let settings = AppSettings(defaults: defaults, geminiKey: .temporary())
+        let settings = AppSettings(defaults: defaults, keys: { _ in .temporary() })
         settings.shortcut = new
-        settings.translator = .gemini
+        settings.translator = .service(.gemini)
         settings.translateTo = .english
         settings.openIn = .text
         settings.toolbarPosition = .bottomLeft
         settings.copiesAutomatically = true
         settings.lastMode = .text
 
-        let reloaded = AppSettings(defaults: defaults, geminiKey: .temporary())
+        let reloaded = AppSettings(defaults: defaults, keys: { _ in .temporary() })
         #expect(reloaded.shortcut == new)
-        #expect(reloaded.translator == .gemini)
+        #expect(reloaded.translator == .service(.gemini))
         #expect(reloaded.translateTo == .english)
         #expect(reloaded.openIn == .text)
         #expect(reloaded.toolbarPosition == .bottomLeft)
@@ -41,13 +41,13 @@ struct SettingsTests {
     @Test func ignoresBrokenSavedValues() {
         defaults.set(Data("junk".utf8), forKey: "shortcut")
         defaults.set("junk", forKey: "openIn")
-        let settings = AppSettings(defaults: defaults, geminiKey: .temporary())
+        let settings = AppSettings(defaults: defaults, keys: { _ in .temporary() })
         #expect(settings.shortcut == .standard)
         #expect(settings.openIn == .lastUsed)
     }
 
     @Test func fixedViewWinsOverLastUsed() {
-        let settings = AppSettings(defaults: defaults, geminiKey: .temporary())
+        let settings = AppSettings(defaults: defaults, keys: { _ in .temporary() })
         settings.lastMode = .text
         #expect(settings.startMode == .text)
         settings.openIn = .lens
@@ -70,7 +70,7 @@ struct SettingsTests {
 
     @Test func badShortcutKeepsTheOldOne() {
         _ = NSApplication.shared
-        let settings = AppSettings(defaults: defaults, geminiKey: .temporary())
+        let settings = AppSettings(defaults: defaults, keys: { _ in .temporary() })
         settings.shortcut = Shortcut(keyCode: kVK_F19, modifiers: controlKey | optionKey | cmdKey, key: "F19")
         let controller = ShortcutController(settings: settings) {}
         #expect(controller.problem == nil)
@@ -85,7 +85,7 @@ struct SettingsTests {
     /// There is no Edit menu, so the window must route these itself.
     @Test func editShortcutsReachTheFocusedField() throws {
         _ = NSApplication.shared
-        let settings = AppSettings(defaults: defaults, geminiKey: .temporary())
+        let settings = AppSettings(defaults: defaults, keys: { _ in .temporary() })
         settings.shortcut = Shortcut(keyCode: kVK_F17, modifiers: controlKey | optionKey | cmdKey, key: "F17")
         let window = SettingsWindow(settings: settings, shortcut: ShortcutController(settings: settings) {})
         let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 20))

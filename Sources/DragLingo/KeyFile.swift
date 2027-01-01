@@ -3,7 +3,7 @@ import Foundation
 import LocalAuthentication
 import DragLingoCore
 
-/// The user's Gemini key, in a private file outside the app and the project.
+/// The user's key for one service, in a private file outside the app and the project.
 ///
 /// Unprotected, the file can be read by anything running as this user. Protected, the key is
 /// encrypted for this Mac's Secure Enclave, which only decrypts it after Touch ID or the Mac password.
@@ -24,26 +24,36 @@ final class KeyFile {
     }
 
     enum Problem: LocalizedError {
-        case noSecureEnclave
+        case noSecureEnclave, locked
 
-        var errorDescription: String? { "This Mac can’t protect the key with Touch ID or a password." }
+        var errorDescription: String? {
+            switch self {
+            case .noSecureEnclave: "This Mac can’t protect the key with Touch ID or a password."
+            case .locked: "The key is still locked."
+            }
+        }
     }
 
-    static let standard = URL.applicationSupportDirectory.appending(path: "DragLingo/gemini-key.json")
+    /// Where the app keeps the key of each service.
+    static func standard(for service: AIService) -> KeyFile {
+        KeyFile(url: .applicationSupportDirectory.appending(path: "DragLingo/\(service.rawValue.lowercased())-key.json"), name: service.name)
+    }
 
     private var contents: Contents?
     /// True while macOS asks for Touch ID or the password.
     private(set) var isUnlocking = false
 
     @ObservationIgnored private let url: URL
+    @ObservationIgnored private let name: String
     @ObservationIgnored private let access: SecAccessControlCreateFlags
     @ObservationIgnored private let mayAsk: Bool
     /// Kept until the app quits, so the user is asked once.
     @ObservationIgnored private var unlocked: String?
     @ObservationIgnored private var unlocking: Task<String, Error>?
 
-    init(url: URL = standard, access: SecAccessControlCreateFlags = [.privateKeyUsage, .userPresence], mayAsk: Bool = true) {
+    init(url: URL, name: String = "saved", access: SecAccessControlCreateFlags = [.privateKeyUsage, .userPresence], mayAsk: Bool = true) {
         self.url = url
+        self.name = name
         self.access = access
         self.mayAsk = mayAsk
         contents = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Contents.self, from: $0) }
@@ -59,8 +69,8 @@ final class KeyFile {
         guard let sealed = contents?.sealed else { return nil }
         // Several translations can wait for the same answer.
         if let unlocking { return try await unlocking.value }
-        let mayAsk = mayAsk
-        let task = Task { try await Self.open(sealed, mayAsk: mayAsk) }
+        let mayAsk = mayAsk, reason = "use your \(name) key"
+        let task = Task { try await Self.open(sealed, reason: reason, mayAsk: mayAsk) }
         unlocking = task
         isUnlocking = true
         defer {
@@ -115,13 +125,13 @@ final class KeyFile {
         return Sealed(enclaveKey: enclaveKey.dataRepresentation, sender: sender.publicKey.rawRepresentation, box: box)
     }
 
-    private nonisolated static func open(_ sealed: Sealed, mayAsk: Bool) async throws -> String {
+    private nonisolated static func open(_ sealed: Sealed, reason: String, mayAsk: Bool) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             // Blocks until the user answers, so it needs its own thread.
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(with: Result {
                     let context = LAContext()
-                    context.localizedReason = "use your Gemini key"
+                    context.localizedReason = reason
                     context.interactionNotAllowed = !mayAsk
                     do {
                         let enclaveKey = try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: sealed.enclaveKey, authenticationContext: context)
@@ -129,7 +139,7 @@ final class KeyFile {
                         let data = try AES.GCM.open(AES.GCM.SealedBox(combined: sealed.box), using: symmetricKey(secret))
                         return String(decoding: data, as: UTF8.self)
                     } catch {
-                        throw GeminiError.locked
+                        throw Problem.locked
                     }
                 })
             }
@@ -137,6 +147,7 @@ final class KeyFile {
     }
 
     private nonisolated static func symmetricKey(_ secret: SharedSecret) -> SymmetricKey {
+        // The text is part of the key: changing it would lock out keys already saved.
         secret.hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data(), sharedInfo: Data("DragLingo Gemini key".utf8), outputByteCount: 32)
     }
 }

@@ -54,19 +54,19 @@ struct KeyFileTests {
         #expect(try await file.key() == key)
 
         let reopened = KeyFile.temporary(url, asks: true)
-        await #expect(throws: GeminiError.locked) { try await reopened.key() }
-        await #expect(throws: GeminiError.locked) { try await reopened.setProtected(false) }
+        await #expect(throws: KeyFile.Problem.locked) { try await reopened.key() }
+        await #expect(throws: KeyFile.Problem.locked) { try await reopened.setProtected(false) }
         #expect(reopened.isProtected && !reopened.isUnlocking)
 
-        let settings = AppSettings(defaults: UserDefaults(suiteName: "test.\(UUID().uuidString)")!, geminiKey: reopened)
-        settings.translator = .gemini
+        let settings = AppSettings(defaults: UserDefaults(suiteName: "test.\(UUID().uuidString)")!, keys: { $0 == .gemini ? reopened : .temporary() })
+        settings.translator = .service(.gemini)
         let engine = await settings.engine()
-        #expect(engine == .geminiLocked)
+        #expect(engine == .failed(ServiceError(.locked, .gemini)))
         let result = try await Translator.translate(["The weather is nice today"], .englishToVietnamese, with: engine)
         #expect(result.texts.first?.isEmpty == false)
         #expect(result.notice?.contains("locked") == true)
-        #expect(!result.needsGeminiKey)
+        #expect(!result.needsSetup)
         // Forgetting the password must not trap the key here.
-        #expect(settings.deleteGeminiKey())
+        #expect(settings.remove(.gemini))
     }
 }

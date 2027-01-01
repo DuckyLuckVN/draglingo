@@ -32,7 +32,7 @@ jobs:
           echo "TAG=$tag" >> "$GITHUB_ENV"
       # The other tests need translation languages, a screen or a Secure Enclave, which GitHub's Macs lack.
       - name: Test
-        run: swift test --filter '(Direction|TextLayout|Lens|Engine)Tests\.swift'
+        run: swift test --filter '(Direction|TextLayout|Lens|Engine|Chat|Script)Tests\.swift'
       # The same certificate every time, so macOS keeps the Screen Recording permission after an update.
       - name: Load the signing certificate
         env:

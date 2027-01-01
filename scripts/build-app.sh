@@ -7,6 +7,7 @@ app=build/DragLingo.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Resources/AppIcon.icns Resources/MenuBarIcon*.png "$app/Contents/Resources/"
+cp -R Resources/Hooks "$app/Contents/Resources/"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp "$(swift build -c release --show-bin-path)/DragLingo" "$app/Contents/MacOS/"
 # Debug info holds the paths, and so the user name, of the Mac that built it.

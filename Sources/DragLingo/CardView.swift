@@ -31,7 +31,7 @@ struct CardView: View {
                 DragGrip()
                 LanguageBar(model: model)
                 Spacer()
-                if let notice = model.notice { NoticeButton(notice: notice, setUpGemini: model.needsGeminiKey ? model.setUpGemini : nil) }
+                if let notice = model.notice { NoticeButton(notice: notice, setUp: model.setUpAgain) }
                 SideSwitch(model: model).padding(.trailing, 4)
                 CopyTextButton(model: model)
                 CopyImageButton(model: model)

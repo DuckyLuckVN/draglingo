@@ -74,8 +74,8 @@ struct IconButton: View {
 /// Explains why another translator was used.
 struct NoticeButton: View {
     let notice: String
-    /// Set when a new Gemini key would fix it.
-    let setUpGemini: (() -> Void)?
+    /// Set when a new key would fix it.
+    let setUp: (() -> Void)?
     @State private var isShown = false
 
     var body: some View {
@@ -84,7 +84,7 @@ struct NoticeButton: View {
             .popover(isPresented: $isShown) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(notice)
-                    if let setUpGemini { Button("Set Up Again…", action: setUpGemini) }
+                    if let setUp { Button("Set Up Again…", action: setUp) }
                 }
                 .frame(width: 240, alignment: .leading)
                 .padding(12)

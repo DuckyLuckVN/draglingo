@@ -44,5 +44,5 @@ file locally in `build/`.
 
 - `Sources/DragLingoCore`: text recognition, line joining, language detection, translation, in-place layout and colors
 - `Sources/DragLingo`: shortcut, area selection, in-place and text views, settings
-- `Translator.swift` picks the engine; each engine has its own file; `Glossary.swift` lists the app labels
+- `Translator.swift` picks the engine; `AIService.swift` lists the services and `ChatTranslator.swift` talks to all but Gemini; `ScriptTranslator.swift` runs hooks (format and examples in `Resources/Hooks`); `Glossary.swift` lists the app labels; `PictureText.swift` handles text over games and photos
 - `swift scripts/make-icon.swift` regenerates the app icon, menu bar icon and logo

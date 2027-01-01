@@ -5,9 +5,13 @@ public struct TextLine: Equatable, Sendable {
     /// In pixels, origin at the bottom left (Vision's orientation).
     public let box: CGRect
 
-    public init(text: String, box: CGRect) {
+    /// Drawn over a game, video or photo instead of a plain page.
+    public let isOverPicture: Bool
+
+    public init(text: String, box: CGRect, isOverPicture: Bool = false) {
         self.text = text
         self.box = box
+        self.isOverPicture = isOverPicture
     }
 }
 
@@ -18,6 +22,7 @@ public struct TextBlock: Equatable, Sendable {
     public let lineHeight: CGFloat
     /// The visual lines it was joined from.
     public internal(set) var lines: [TextLine]
+    public var isOverPicture: Bool { lines[0].isOverPicture }
 
     init(_ line: TextLine) {
         text = line.text

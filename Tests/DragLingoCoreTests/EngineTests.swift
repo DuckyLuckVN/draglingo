@@ -52,21 +52,21 @@ private func reply(_ json: String) throws -> String {
 
 @Test func geminiRejectsWrongCountsAndJunk() async throws {
     for body in [try reply(#"{"translations":["Một"]}"#), try reply("sorry"), "not json"] {
-        await #expect(throws: GeminiError.failed(200)) { try await gemini(200, body).translate(["One", "Two"], .englishToVietnamese, context: []) }
+        await #expect(throws: ServiceError(.failed(200), .gemini)) { try await gemini(200, body).translate(["One", "Two"], .englishToVietnamese, context: []) }
     }
 }
 
-@Test(arguments: [(401, "", GeminiError.badKey), (403, "", .badKey), (400, "API key not valid", .badKey), (400, "other", .failed(400)),
+@Test(arguments: [(401, "", ServiceError.Kind.badKey), (403, "", .badKey), (400, "API key not valid", .badKey), (400, "other", .failed(400)),
                   (429, "", .limitReached), (503, "", .busy)])
-func geminiExplainsErrors(status: Int, body: String, expected: GeminiError) async {
-    await #expect(throws: expected) { try await gemini(status, body).checkKey() }
-    await #expect(throws: expected) { try await gemini(status, body).test() }
+func geminiExplainsErrors(status: Int, body: String, expected: ServiceError.Kind) async {
+    await #expect(throws: ServiceError(expected, .gemini)) { try await gemini(status, body).checkKey() }
+    await #expect(throws: ServiceError(expected, .gemini)) { try await gemini(status, body).translate(["Hi"], .englishToVietnamese, context: []) }
 }
 
 @Test func geminiHandlesMissingKeyAndNoInternet() async {
-    await #expect(throws: GeminiError.noKey) { try await GeminiTranslator(key: nil).checkKey() }
+    await #expect(throws: ServiceError(.noKey, .gemini)) { try await GeminiTranslator(key: nil).checkKey() }
     let offline = GeminiTranslator(key: "secret") { _ in throw URLError(.notConnectedToInternet) }
-    await #expect(throws: GeminiError.offline) { try await offline.checkKey() }
+    await #expect(throws: ServiceError(.offline, .gemini)) { try await offline.checkKey() }
 }
 
 @Test func geminiKeepsTheKeyOutOfUrlAndBody() throws {
@@ -85,5 +85,5 @@ func geminiExplainsErrors(status: Int, body: String, expected: GeminiError) asyn
         return (Data(), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
     }
     try await slow.checkKey()
-    await #expect(throws: GeminiError.slow) { try await slow.test() }
+    await #expect(throws: ServiceError(.slow, .gemini)) { try await slow.translate(["Hi"], .englishToVietnamese, context: []) }
 }

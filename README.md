@@ -7,7 +7,7 @@
 ![Press the shortcut, drag over text, and the translation replaces it](Resources/Demo.gif)
 
 - **Free.** No account.
-- **Private.** Works offline, on your Mac, unless you turn on Google Gemini.
+- **Private.** Works offline, on your Mac, unless you choose an online translator.
 - **English ↔ Vietnamese**, detected for you.
 
 ## Install
@@ -33,7 +33,9 @@ Press **⌥⇧T** and drag over some text. Then:
 
 Change the shortcut, translator and more in the menu bar icon → **Settings**.
 
-**Using Google Gemini?** It needs your own free key and sends the text to Google, so avoid private text.
+**Want another translator?** Choose Gemini, OpenAI, DeepSeek, OpenRouter, Ollama or LM Studio in Settings. Online ones need your own key and receive the text, so avoid private text.
+
+**Have your own API or tool?** [Connect it with a small script](Resources/Hooks/HOOK.md).
 
 ## More
 

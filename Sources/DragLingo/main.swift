@@ -3,7 +3,7 @@ import AppKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
-    private let settings = AppSettings(geminiKey: KeyFile())
+    private let settings = AppSettings(keys: KeyFile.standard)
     private var shortcut: ShortcutController?
     private let results = ResultPanels()
     private var closePinnedItem: NSMenuItem?
@@ -62,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard CGPreflightScreenCaptureAccess() else {
             CGRequestScreenCaptureAccess()
             alert("Allow DragLingo to read your screen",
-                  "Turn on DragLingo under Screen Recording, then quit and reopen it. Your screen never leaves this Mac.",
+                  "Turn on DragLingo under Screen Recording, then quit and reopen it. Pictures of your screen never leave this Mac.",
                   settings: .screenRecording)
             return
         }
@@ -78,10 +78,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 case nil: return
                 }
                 let model = ResultModel(capture: capture, settings: settings)
-                model.setUpGemini = { [weak self] in
+                model.setUpService = { [weak self] service in
                     self?.results.closeUnpinned()
                     self?.openSettings()
-                    self?.settingsWindow?.setUpGemini()
+                    self?.settingsWindow?.setUp(service)
                 }
                 results.show(model)
             } catch {

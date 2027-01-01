@@ -4,7 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var settings: AppSettings
     let shortcut: ShortcutController
-    let setUpGemini: () -> Void
+    let setUp: (AIService) -> Void
 
     @State private var launchesAtLogin = LoginItem.isOn
     @State private var loginProblem: String?
@@ -36,7 +36,7 @@ struct SettingsView: View {
                     if let problem = shortcut.problem { Text(problem).foregroundStyle(.red) }
                 }
             }
-            TranslatorSection(settings: settings, setUpGemini: setUpGemini)
+            TranslatorSection(settings: settings, setUp: setUp)
             Section {
                 Picker("Translate", selection: $settings.translateTo) {
                     Text("Detect automatically").tag(TranslateTo.automatic)
@@ -114,18 +114,18 @@ final class SettingsWindow: DialogWindow {
         title = "DragLingo Settings"
         isReleasedWhenClosed = false
         contentViewController = NSHostingController(
-            rootView: SettingsView(settings: settings, shortcut: shortcut) { [weak self] in self?.setUpGemini() })
+            rootView: SettingsView(settings: settings, shortcut: shortcut) { [weak self] in self?.setUp($0) })
         center()
     }
 
-    func setUpGemini() {
+    func setUp(_ service: AIService) {
         guard attachedSheet == nil else { return }
         let sheet = DialogWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
         sheet.isReleasedWhenClosed = false
-        let setup = GeminiSetup(settings: settings) { [weak self, weak sheet] in
+        let setup = ServiceSetup(service, settings: settings) { [weak self, weak sheet] in
             if let sheet { self?.endSheet(sheet) }
         }
-        sheet.contentViewController = NSHostingController(rootView: GeminiSetupView(setup: setup))
+        sheet.contentViewController = NSHostingController(rootView: ServiceSetupView(setup: setup))
         beginSheet(sheet)
     }
 }

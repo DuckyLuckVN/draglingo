@@ -38,7 +38,7 @@ struct LensView: View {
             if model.phase == .working {
                 ProgressView().controlSize(.small).padding(.trailing, 4)
             } else {
-                if let notice = model.notice { NoticeButton(notice: notice, setUpGemini: model.needsGeminiKey ? model.setUpGemini : nil) }
+                if let notice = model.notice { NoticeButton(notice: notice, setUp: model.setUpAgain) }
                 SideSwitch(model: model).padding(.trailing, 4)
                 CopyTextButton(model: model)
             }
@@ -65,6 +65,15 @@ struct LensPicture: View {
             if model.phase == .working {
                 Color.black.opacity(0.25)
             } else if isPreview || !model.showsOriginal {
+                // All covers first, so none hides a neighboring translation.
+                ForEach(Array(model.patches.enumerated()), id: \.offset) { _, patch in
+                    if let picture = patch.picture {
+                        Image(decorative: picture.image, scale: 1).resizable().interpolation(.high)
+                            .frame(width: picture.area.width, height: picture.area.height)
+                            .offset(x: picture.area.minX, y: picture.area.minY)
+                            .allowsHitTesting(false)
+                    }
+                }
                 ForEach(Array(model.patches.enumerated()), id: \.offset) { _, patch in PatchView(patch: patch, isPreview: isPreview) }
             }
         }
@@ -83,23 +92,40 @@ private struct PatchView: View {
         let font = patch.style.font(size: patch.placement.fontSize)
         Group {
             if isPreview {
-                Text(patch.text).font(Font(font)).foregroundStyle(Color(text)).multilineTextAlignment(alignment.text)
-                    // Never cut off with an ellipsis.
-                    .fixedSize(horizontal: false, vertical: true)
+                plain(font).foregroundStyle(Color(text)).background {
+                    if let outline {
+                        ForEach(0..<12) { step in
+                            let angle = Double(step) * .pi / 6
+                            plain(font).foregroundStyle(Color(outline.color)).offset(x: cos(angle) * outline.width, y: sin(angle) * outline.width)
+                        }
+                    }
+                }
             } else {
                 // Inverted highlight, so it is visible on any background.
                 SelectableText(text: patch.text, font: font, color: text, alignment: alignment.native,
-                               highlight: (background: text, text: background))
+                               highlight: (background: text, text: background), outline: outline)
             }
         }
             .frame(width: rect.width, height: rect.height, alignment: alignment.frame)
             .padding(2)
-            .background(Color(patch.colors.background), in: .rect(cornerRadius: 3))
+            .background(patch.picture == nil ? Color(patch.colors.background) : .clear, in: .rect(cornerRadius: 3))
             .offset(x: rect.minX - 2, y: rect.minY - 2)
     }
 }
 
 private extension PatchView {
+    func plain(_ font: NSFont) -> some View {
+        Text(patch.text).font(Font(font)).multilineTextAlignment(alignment.text)
+            // Never cut off with an ellipsis.
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Keeps letters readable over a picture, as games and subtitles do.
+    var outline: (color: NSColor, width: CGFloat)? {
+        guard patch.picture != nil else { return nil }
+        return (patch.colors.text.isLight ? NSColor(white: 0.06, alpha: 1) : .white, max(1, patch.placement.fontSize * 0.07))
+    }
+
     var alignment: (frame: Alignment, text: TextAlignment, native: NSTextAlignment) {
         switch patch.style.alignment {
         case .left: (.leading, .leading, .left)

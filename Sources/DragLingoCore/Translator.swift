@@ -3,17 +3,17 @@ import Foundation
 public enum Engine: Equatable, Sendable {
     case apple
     case appleIntelligence
-    case gemini(key: String?)
-    /// Gemini was chosen, but the user did not unlock the key.
-    case geminiLocked
+    case service(AIConnection)
+    /// A service was chosen but can't be used, for example because its key is locked.
+    case failed(ServiceError)
 }
 
 public struct TranslationResult: Equatable, Sendable {
     public let texts: [String]
     /// Set when the chosen engine could not do everything and Apple Translate stepped in.
     public let notice: String?
-    /// The Gemini key is missing or no longer accepted.
-    public var needsGeminiKey = false
+    /// The key is missing or no longer accepted, or the script has changed.
+    public var needsSetup = false
 }
 
 public enum Translator {
@@ -23,8 +23,8 @@ public enum Translator {
             switch engine {
             case .apple: return nil
             case .appleIntelligence: return try await AppleIntelligenceTranslator.translate(rest, direction, context: texts)
-            case .geminiLocked: throw GeminiError.locked
-            case .gemini(let key): return try await GeminiTranslator(key: key).translate(rest, direction, context: texts)
+            case .failed(let error): throw error
+            case .service(let connection): return try await connection.translate(rest, direction, context: texts)
             }
         }, fallback: { try await AppleTranslator.translate($0, direction) })
     }
@@ -34,7 +34,7 @@ public enum Translator {
                           fallback: ([String]) async throws -> [String]) async throws -> TranslationResult {
         var output = texts.map { Glossary.translation(of: $0, direction) }
         var notice: String?
-        var needsGeminiKey = false
+        var needsSetup = false
 
         var missing = output.indices.filter { output[$0] == nil }
         if !missing.isEmpty {
@@ -45,7 +45,7 @@ public enum Translator {
                 }
             } catch {
                 try Task.checkCancellation()
-                needsGeminiKey = [.noKey, .badKey].contains(error as? GeminiError)
+                needsSetup = [.noKey, .badKey, .changed].contains((error as? ServiceError)?.kind)
                 notice = "\(error.localizedDescription) Apple Translate was used instead."
             }
         }
@@ -54,7 +54,7 @@ public enum Translator {
         if !missing.isEmpty {
             for (index, result) in zip(missing, try await fallback(missing.map { texts[$0] })) { output[index] = result }
         }
-        return TranslationResult(texts: output.map { $0 ?? "" }, notice: notice, needsGeminiKey: needsGeminiKey)
+        return TranslationResult(texts: output.map { $0 ?? "" }, notice: notice, needsSetup: needsSetup)
     }
 }
 

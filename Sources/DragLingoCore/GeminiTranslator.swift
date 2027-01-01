@@ -1,36 +1,16 @@
 import Foundation
 
-public enum GeminiError: LocalizedError, Equatable {
-    case noKey, locked, badKey, limitReached, busy, slow, offline, failed(Int)
-
-    public var errorDescription: String? {
-        switch self {
-        case .noKey: "Gemini needs a key."
-        case .locked: "Your Gemini key is locked."
-        case .badKey: "Google did not accept the Gemini key."
-        case .limitReached: "The free Gemini limit is reached for now."
-        case .busy: "Gemini is busy right now."
-        case .slow: "Gemini took too long to answer."
-        case .offline: "Gemini could not be reached."
-        case .failed(let status): "Gemini did not answer correctly (\(status))."
-        }
-    }
-}
-
 /// Google Gemini. Sends the text, never the screenshot, using the user's own key.
 public struct GeminiTranslator: Sendable {
     /// The low-latency model. Larger ones think first, which can take over 20 seconds.
     public static let model = "gemini-3.5-flash-lite"
     private static let api = URL(string: "https://generativelanguage.googleapis.com/v1beta")!
-    typealias Send = @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
     private let key: String?
     private let send: Send
 
     public init(key: String?) {
-        // Ephemeral: nothing about the request is written to disk.
-        let session = URLSession(configuration: .ephemeral)
-        self.init(key: key) { try await session.data(for: $0) }
+        self.init(key: key, send: Network.send)
     }
 
     init(key: String?, send: @escaping Send) {
@@ -43,34 +23,27 @@ public struct GeminiTranslator: Sendable {
         _ = try await answer { Self.authorized("models/\(Self.model)", key: $0, timeout: 10) }
     }
 
-    /// Translates a short text and returns how long it took.
-    public func test() async throws -> Duration {
-        try await ContinuousClock().measure {
-            _ = try await translate(["Good morning"], .englishToVietnamese, context: [])
-        }
-    }
-
     func translate(_ texts: [String], _ direction: Direction, context: [String]) async throws -> [String?] {
         let data = try await answer { try Self.request(texts, direction, context: context, key: $0) }
         return try Self.translations(from: data, count: texts.count)
     }
 
     private func answer(to request: (String) throws -> URLRequest) async throws -> Data {
-        guard let key, !key.isEmpty else { throw GeminiError.noKey }
+        guard let key, !key.isEmpty else { throw ServiceError(.noKey, .gemini) }
         let data: Data, response: URLResponse
         do {
             (data, response) = try await send(try request(key))
         } catch let error as URLError {
-            throw error.code == .timedOut ? GeminiError.slow : .offline
+            throw ServiceError(error.code == .timedOut ? .slow : .offline, .gemini)
         }
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: return data
-        case 401, 403: throw GeminiError.badKey
+        case 401, 403: throw ServiceError(.badKey, .gemini)
         // Google's docs say 401 for bad keys, but the server answers 400.
-        case 400 where String(decoding: data, as: UTF8.self).localizedCaseInsensitiveContains("api key"): throw GeminiError.badKey
-        case 429: throw GeminiError.limitReached
-        case 500...599: throw GeminiError.busy
-        case let status: throw GeminiError.failed(status)
+        case 400 where String(decoding: data, as: UTF8.self).localizedCaseInsensitiveContains("api key"): throw ServiceError(.badKey, .gemini)
+        case 429: throw ServiceError(.limitReached, .gemini)
+        case 500...599: throw ServiceError(.busy, .gemini)
+        case let status: throw ServiceError(.failed(status), .gemini)
         }
     }
 
@@ -117,12 +90,12 @@ public struct GeminiTranslator: Sendable {
         }
         struct Output: Decodable { let translations: [String] }
 
-        guard let reply = try? JSONDecoder().decode(Reply.self, from: data) else { throw GeminiError.failed(200) }
+        guard let reply = try? JSONDecoder().decode(Reply.self, from: data) else { throw ServiceError(.failed(200), .gemini) }
         let text = reply.steps.filter { $0.type == "model_output" }.flatMap { $0.content ?? [] }
             .filter { $0.type == "text" }.compactMap(\.text).joined()
         // With a wrong count there is no telling which translation belongs where.
         guard let output = try? JSONDecoder().decode(Output.self, from: Data(text.utf8)), output.translations.count == count
-        else { throw GeminiError.failed(200) }
+        else { throw ServiceError(.failed(200), .gemini) }
         return output.translations.map { $0.isEmpty ? nil : $0 }
     }
 }

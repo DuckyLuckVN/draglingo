@@ -24,6 +24,8 @@ final class ResultModel {
         let placement: LensPlacement
         let colors: TextColors
         let style: TextStyle
+        /// Covers the original over a picture, where one plain color would stand out. In points.
+        var picture: (image: CGImage, area: CGRect)?
     }
 
     let capture: Capture
@@ -37,7 +39,12 @@ final class ResultModel {
     private(set) var copied: Copied?
     /// Set when another translator than the chosen one was used.
     private(set) var notice: String?
-    private(set) var needsGeminiKey = false
+    private var needsSetup = false
+    /// Opens the setup of the chosen service; nil when that would not help.
+    var setUpAgain: (() -> Void)? {
+        guard needsSetup, case .service(let service) = settings.translator, let setUpService else { return nil }
+        return { setUpService(service) }
+    }
     var showsOriginal = false
     private(set) var isPinned = false
     /// Hidden, but still in the list of pinned results.
@@ -56,14 +63,14 @@ final class ResultModel {
     var visibleText: String { showsOriginal ? original : patches.map(\.text).joined(separator: "\n") }
 
     /// macOS is asking for Touch ID or the password in front of the result.
-    var isUnlockingKey: Bool { settings.geminiKey.isUnlocking }
+    var isUnlockingKey: Bool { settings.isUnlockingKey }
 
     /// Failures need room for text, so they always use the card.
     var usesLens: Bool {
         if case .failed = phase { false } else { mode == .lens }
     }
 
-    @ObservationIgnored var setUpGemini: (() -> Void)?
+    @ObservationIgnored var setUpService: ((AIService) -> Void)?
     @ObservationIgnored var onClose: (() -> Void)?
     @ObservationIgnored var onMinimize: (() -> Void)?
     @ObservationIgnored var onLayoutChange: (() -> Void)?
@@ -73,6 +80,7 @@ final class ResultModel {
     @ObservationIgnored private var colors: [TextColors] = []
     @ObservationIgnored private var clearAreas: [CGRect] = []
     @ObservationIgnored private var styles: [TextStyle] = []
+    @ObservationIgnored private var pictures: [(image: CGImage, area: CGRect)?] = []
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var hideCheckmark: Task<Void, Never>?
 
@@ -92,15 +100,22 @@ final class ResultModel {
                 phase = .failed(title: "No text found", detail: "Try a slightly larger area around the text.", settings: nil)
                 return
             }
-            (colors, clearAreas, styles) = await Task.detached(priority: .userInitiated) { [blocks] in
+            (colors, clearAreas, styles, pictures) = await Task.detached(priority: .userInitiated) { [blocks] in
                 let colors = blocks.map { TextColors.sample(image, in: $0.box) }
-                let clear = zip(blocks, colors).map { TextColors.clearArea(image, around: $0.box, background: $1.background) }
+                let clear = zip(blocks, colors).map {
+                    // Outlined text is readable on any part of a picture.
+                    $0.isOverPicture ? CGRect(x: 0, y: 0, width: image.width, height: image.height)
+                        : TextColors.clearArea(image, around: $0.box, background: $1.background)
+                }
                 let styles = blocks.indices.map { index in
+                    // A busy background hides how heavy the letters are, and bold stays readable.
+                    if blocks[index].isOverPicture { return TextStyle(isBold: true, alignment: PictureText.alignment(of: blocks[index], among: blocks)) }
                     var style = TextStyle.detect(blocks[index], in: image, colors: colors[index])
                     if TextStyle.isCenteredLabel(blocks[index], within: clear[index], imageWidth: CGFloat(image.width)) { style.alignment = .center }
                     return style
                 }
-                return (colors, clear, styles)
+                let pictures = zip(blocks, colors).map { $0.isOverPicture ? PictureText.background(behind: $0.box, in: image, text: $1.text) : nil }
+                return (colors, clear, styles, pictures)
             }.value
             original = blocks.map(\.text).joined(separator: "\n")
             direction = settings.translateTo.direction ?? Direction.detect(original)
@@ -190,7 +205,7 @@ final class ResultModel {
         try Task.checkCancellation()
         let texts = result.texts
         notice = result.notice
-        needsGeminiKey = result.needsGeminiKey
+        needsSetup = result.needsSetup
         let scale = CGFloat(capture.image.width) / capture.frame.width
         func points(_ box: CGRect) -> CGRect {
             CGRect(x: box.minX / scale, y: capture.frame.height - box.maxY / scale, width: box.width / scale, height: box.height / scale)
@@ -198,7 +213,10 @@ final class ResultModel {
         let placements = LensLayout.place(
             texts, over: blocks.map { points($0.box) }, lineHeights: blocks.map { $0.lineHeight / scale },
             within: clearAreas.map(points), styles: styles, in: capture.frame.size)
-        patches = texts.indices.map { Patch(text: texts[$0], placement: placements[$0], colors: colors[$0], style: styles[$0]) }
+        patches = texts.indices.map { index in
+            Patch(text: texts[index], placement: placements[index], colors: colors[index], style: styles[index],
+                  picture: pictures[index].map { ($0.image, points($0.area)) })
+        }
         phase = .translated
         if settings.copiesAutomatically { copy() }
     }

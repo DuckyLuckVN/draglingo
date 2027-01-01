@@ -9,6 +9,8 @@ struct SelectableText: NSViewRepresentable {
     var alignment = NSTextAlignment.natural
     /// Highlight color; nil uses the system one.
     var highlight: (background: NSColor, text: NSColor)?
+    /// Drawn around the letters.
+    var outline: (color: NSColor, width: CGFloat)?
 
     func makeNSView(context: Context) -> TextView {
         let view = TextView(usingTextLayoutManager: false)
@@ -19,6 +21,7 @@ struct SelectableText: NSViewRepresentable {
         view.textContainerInset = .zero
         view.textContainer?.lineFragmentPadding = 0
         view.textContainer?.widthTracksTextView = true
+        view.textContainer?.replaceLayoutManager(OutlineLayoutManager())
         return view
     }
 
@@ -29,6 +32,9 @@ struct SelectableText: NSViewRepresentable {
         let content = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: paragraph])
         // Replacing the text would drop the user's selection.
         if view.textStorage?.isEqual(to: content) == false { view.textStorage?.setAttributedString(content) }
+        (view.layoutManager as? OutlineLayoutManager)?.outline = outline
+        // The outline of the outer letters reaches past the text.
+        view.clipsToBounds = outline == nil
         if let highlight {
             view.selectedTextAttributes = [.backgroundColor: highlight.background, .foregroundColor: highlight.text]
         }
@@ -78,5 +84,33 @@ struct SelectableText: NSViewRepresentable {
             if resigned { setSelectedRange(NSRange(location: 0, length: 0)) }
             return resigned
         }
+    }
+}
+
+/// Draws all outlines first, so they never cover a neighboring letter.
+private final class OutlineLayoutManager: NSLayoutManager {
+    var outline: (color: NSColor, width: CGFloat)?
+    private var isOutlining = false
+
+    override func drawGlyphs(forGlyphRange range: NSRange, at origin: NSPoint) {
+        if outline != nil {
+            isOutlining = true
+            super.drawGlyphs(forGlyphRange: range, at: origin)
+            isOutlining = false
+        }
+        super.drawGlyphs(forGlyphRange: range, at: origin)
+    }
+
+    override func showCGGlyphs(_ glyphs: UnsafePointer<CGGlyph>, positions: UnsafePointer<CGPoint>, count: Int, font: NSFont,
+                               textMatrix: CGAffineTransform, attributes: [NSAttributedString.Key: Any] = [:], in context: CGContext) {
+        context.saveGState()
+        if isOutlining, let outline {
+            context.setTextDrawingMode(.stroke)
+            context.setStrokeColor(outline.color.cgColor)
+            context.setLineWidth(outline.width * 2)
+            context.setLineJoin(.round)
+        }
+        super.showCGGlyphs(glyphs, positions: positions, count: count, font: font, textMatrix: textMatrix, attributes: attributes, in: context)
+        context.restoreGState()
     }
 }
