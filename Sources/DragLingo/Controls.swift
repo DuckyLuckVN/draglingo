@@ -134,6 +134,6 @@ struct CloseButton: View {
     let model: ResultModel
 
     var body: some View {
-        IconButton("Close", symbol: "xmark") { model.onClose?() }
+        IconButton(model.isPinned ? "Remove this pin" : "Close", symbol: "xmark") { model.onClose?() }
     }
 }

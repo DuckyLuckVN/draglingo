@@ -141,7 +141,10 @@ struct ResultPanelTests {
 
         third.clickedOutside()
         #expect(results.panels == [first, second])
+        // Esc only hides a pin; removing it takes the close button.
         press("\u{1b}", in: first)
+        #expect(results.panels == [first, second] && first.model.isMinimized)
+        first.close()
         #expect(results.panels == [second])
         #expect(!first.isVisible && second.isVisible)
         results.closePinned()

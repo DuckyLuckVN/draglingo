@@ -6,7 +6,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private let settings = AppSettings(keys: KeyFile.standard)
     private var shortcut: ShortcutController?
-    private let results = ResultPanels()
+    private let results = ResultPanels(store: .standard)
+    private let welcome = Welcome()
+    private var welcomeWindow: WelcomeWindow?
     private var closePinnedItem: NSMenuItem?
     private var settingsWindow: SettingsWindow?
     private let updates = Updates()
@@ -22,13 +24,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         menu.addItem(withTitle: "Translate Area", action: #selector(translateArea), keyEquivalent: "").target = self
-        let closePinned = menu.addItem(withTitle: "Close All Pinned", action: #selector(closePinned), keyEquivalent: "")
+        let closePinned = menu.addItem(withTitle: "Remove All Pinned…", action: #selector(closePinned), keyEquivalent: "")
         closePinned.target = self
         closePinnedItem = closePinned
         menu.addItem(.separator())
         let update = menu.addItem(withTitle: "", action: #selector(showUpdate), keyEquivalent: "")
         update.target = self
         updateItem = update
+        menu.addItem(withTitle: "How to Use", action: #selector(openGuide), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit DragLingo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -45,9 +48,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updates.show = { [weak self] in self?.showUpdate() }
         updates.start()
 
+        results.onTranslated = { [weak self] in self?.welcome.translated() }
+        results.restore(settings: settings, prepare: prepare)
+        results.panels.forEach { $0.keepReachable() }
+        if welcome.shouldOpen(canRecordScreen: CGPreflightScreenCaptureAccess()) { showWelcome() }
+
         if let problem = shortcut.problem {
             alert("Shortcut unavailable", "\(problem). Choose another one in Settings, or use the menu bar icon.")
         }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        results.quit()
+        welcome.isQuitting = true
+        return .terminateNow
+    }
+
+    @objc private func openGuide() {
+        if welcomeWindow?.isVisible != true { welcome.begin() }
+        showWelcome()
+    }
+
+    private func showWelcome() {
+        let open = welcomeWindow.flatMap { $0.isVisible ? $0 : nil }
+        let window = open ?? WelcomeWindow(welcome: welcome, settings: settings)
+        welcomeWindow = window
+        // Marks it as started, so it goes on after macOS reopens the app.
+        welcome.step = welcome.step
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
     }
 
     /// Shows the current shortcut next to Translate Area.
@@ -60,7 +89,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.items.first?.keyEquivalentModifierMask = settings.shortcut.menuModifiers
     }
 
-    @objc private func closePinned() { results.closePinned() }
+    @objc private func closePinned() {
+        let alert = NSAlert()
+        alert.messageText = "Remove all \(results.pinned.count) pinned translations?"
+        alert.informativeText = "They can’t be brought back."
+        alert.addButton(withTitle: "Remove All").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        if alert.runModal() == .alertFirstButtonReturn { results.closePinned() }
+    }
 
     @objc private func showUpdate() {
         guard let version = updates.available else { return }
@@ -71,7 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func presentUpdate(_ version: Version) {
-        let window = UpdateWindow(updates: updates, version: version, hasPinned: results.hasPinned)
+        let window = UpdateWindow(updates: updates, version: version)
         updateWindow?.close()
         updateWindow = window
         updates.messageWasShown(version)
@@ -79,9 +116,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window.orderFrontRegardless()
     }
 
-    /// Nothing the user would lose or notice when the app reopens.
+    /// Nothing the user would lose when the app reopens. Pins come back by themselves.
     private var isIdle: Bool {
-        !isCapturing && results.panels.isEmpty && settingsWindow?.isVisible != true && updateWindow?.isVisible != true
+        !isCapturing && results.panels.allSatisfy(\.isPinned) && welcomeWindow?.isVisible != true && settingsWindow?.isVisible != true && updateWindow?.isVisible != true
     }
 
     private func announce(_ version: Version) {
@@ -128,19 +165,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let capture: Capture
                 switch try await AreaSelector().select(pins: results) {
                 case .area(let area): capture = area
-                case .pin(let panel): return panel.restore()
+                case .pin(let panel):
+                    panel.keepReachable()
+                    return panel.restore()
                 case nil: return
                 }
                 let model = ResultModel(capture: capture, settings: settings)
-                model.setUpService = { [weak self] service in
-                    self?.results.closeUnpinned()
-                    self?.openSettings()
-                    self?.settingsWindow?.setUp(service)
-                }
+                prepare(model)
                 results.show(model)
             } catch {
                 alert("Couldn’t capture the screen", error.localizedDescription)
             }
+        }
+    }
+
+    private func prepare(_ model: ResultModel) {
+        model.setUpService = { [weak self] service in
+            self?.results.closeUnpinned()
+            self?.openSettings()
+            self?.settingsWindow?.setUp(service)
         }
     }
 

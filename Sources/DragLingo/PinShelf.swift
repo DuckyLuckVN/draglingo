@@ -34,6 +34,7 @@ struct PinShelfView: View {
     private static let rowHeight: CGFloat = 40
     private static let space = "shelf"
     let shelf: PinShelf
+    @State private var isRemovingAll = false
 
     var body: some View {
         GeometryReader { screen in
@@ -58,7 +59,12 @@ struct PinShelfView: View {
             HStack {
                 Label("Pinned (\(pinned.count))", systemImage: "pin.fill").font(.headline)
                 Spacer()
-                Button("Close All") { shelf.results.closePinned() }.buttonStyle(.plain).font(.callout).foregroundStyle(.secondary)
+                // Removed pins can't be brought back, so it takes a second click.
+                Button(isRemovingAll ? "Remove all \(pinned.count)?" : "Remove All") {
+                    if isRemovingAll { shelf.results.closePinned() }
+                    isRemovingAll.toggle()
+                }
+                .buttonStyle(.plain).font(.callout).foregroundStyle(isRemovingAll ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
             }
             .padding(.horizontal, 10).padding(.top, 4)
             ScrollView {
@@ -93,7 +99,7 @@ struct PinShelfView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(panel.model.title), \(panel.model.isMinimized ? "minimized" : "open")")
-            IconButton("Close", symbol: "xmark") { panel.close() }
+            IconButton("Remove", symbol: "xmark") { panel.close() }
                 .opacity(shelf.hovered === panel ? 1 : 0.4)
         }
         .padding(.leading, 10).padding(.trailing, 4)

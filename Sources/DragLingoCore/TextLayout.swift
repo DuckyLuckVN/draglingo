@@ -1,6 +1,6 @@
 import CoreGraphics
 
-public struct TextLine: Equatable, Sendable {
+public struct TextLine: Equatable, Codable, Sendable {
     public let text: String
     /// In pixels, origin at the bottom left (Vision's orientation).
     public let box: CGRect
@@ -16,7 +16,7 @@ public struct TextLine: Equatable, Sendable {
 }
 
 /// One paragraph and where it sits in the image.
-public struct TextBlock: Equatable, Sendable {
+public struct TextBlock: Equatable, Codable, Sendable {
     public internal(set) var text: String
     public internal(set) var box: CGRect
     public let lineHeight: CGFloat

@@ -1,6 +1,6 @@
 import CoreGraphics
 
-public struct RGB: Equatable, Sendable {
+public struct RGB: Equatable, Codable, Sendable {
     public let red, green, blue: Double // 0...1
 
     public var isLight: Bool { luminance > 0.45 }
@@ -14,7 +14,7 @@ public struct RGB: Equatable, Sendable {
 }
 
 /// Text and background colors sampled from the screenshot, so translations blend in.
-public struct TextColors: Equatable, Sendable {
+public struct TextColors: Equatable, Codable, Sendable {
     public let text: RGB
     public let background: RGB
 

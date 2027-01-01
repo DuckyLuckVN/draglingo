@@ -20,15 +20,23 @@ In both views:
 - Drag the toolbar, or any spot without text, to move the result.
 - **Pin** (or `P`) keeps it on screen, above other windows, while you translate more. Pin as many
   as you like. In place, the toolbar hides until the pointer is over the result. A pin stays at
-  its place on the screen, so it does not follow scrolling, and pins are gone when the app quits.
-
+  its place on the screen, so it does not follow scrolling. Pins come back after quitting,
+  restarting or updating, until you remove them.
 - **Minimize** (or `M`) hides a result and keeps it pinned.
 
 Pinned results are listed at the right edge of the drag screen. Hover to preview one, click to
 bring it back where it was, or start dragging anywhere else to translate.
 
-`Esc` or ✕ closes the result, and so does a click outside unless it is pinned. Menu bar icon →
-Close All Pinned clears them all.
+`Esc`, ✕ or a click outside closes a result. A pin is only removed by ✕, by unpinning it, or by
+**Remove All**; `Esc` minimizes it.
+
+Pins are private files on this Mac, in `~/Library/Application Support/DragLingo/Pins`, and hold the
+picture and its text. macOS keeps them when you delete the app, so remove your pins first, or delete
+the `DragLingo` folder there. That folder also holds your translator keys.
+
+## Welcome guide
+
+It opens the first time, in English or Vietnamese. Open it again with menu bar icon → **How to Use**.
 
 ## Settings
 
@@ -50,10 +58,9 @@ Menu bar icon → Settings… (`⌘,`):
 ## Update
 
 Click **Update** in the message about a new version, or in Settings. DragLingo downloads it, checks that
-it has the same certificate, replaces itself and reopens. Settings and keys stay, but pinned
-translations close. If anything fails, the old version stays.
+it has the same certificate, replaces itself and reopens. Settings, keys and pins stay. If anything fails, the old version stays.
 
-**Install them automatically** (off by default) does this without asking, when nothing is open or pinned.
+**Install them automatically** (off by default) does this without asking, when nothing is open.
 
 By hand: quit DragLingo, download the new version, drag it to Applications and choose **Replace**.
 

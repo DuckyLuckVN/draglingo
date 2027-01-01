@@ -97,7 +97,7 @@ final class Updates {
         return { version in
             try await installer.install(version)
             await MainActor.run {
-                try? installer.reopenAfterQuitting()
+                try? UpdateInstaller.reopenAfterQuitting(Bundle.main.bundleURL)
                 NSApp.terminate(nil)
             }
         }
@@ -112,8 +112,6 @@ final class Updates {
 struct UpdateView: View {
     @Bindable var updates: Updates
     let version: Version
-    /// Pinned translations are lost when the app reopens.
-    var hasPinned = false
     let close: () -> Void
 
     var body: some View {
@@ -128,7 +126,7 @@ struct UpdateView: View {
                 }
             }
             switch updates.progress {
-            case .none: if hasPinned, updates.canInstall { Text("Updating closes your pinned translations.").foregroundStyle(.secondary) }
+            case .none: EmptyView()
             case .installing: Text("Updating. DragLingo will reopen by itself.").foregroundStyle(.secondary)
             case .failed(let problem):
                 Text("\(problem) You can download it yourself instead.").foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
@@ -157,12 +155,12 @@ struct UpdateView: View {
 }
 
 final class UpdateWindow: DialogWindow {
-    init(updates: Updates, version: Version, hasPinned: Bool) {
+    init(updates: Updates, version: Version) {
         super.init(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         title = "New Version"
         isReleasedWhenClosed = false
         level = .floating
-        contentViewController = NSHostingController(rootView: UpdateView(updates: updates, version: version, hasPinned: hasPinned) { [weak self] in self?.close() })
+        contentViewController = NSHostingController(rootView: UpdateView(updates: updates, version: version) { [weak self] in self?.close() })
         center()
     }
 }
@@ -181,7 +179,7 @@ struct UpdateSection: View {
             if updates.canInstall {
                 Toggle(isOn: $updates.installsAutomatically) {
                     Text("Install them automatically")
-                    Text("Reopens DragLingo when nothing is open or pinned")
+                    Text("Reopens DragLingo when nothing is open")
                 }
                 .disabled(!updates.isOn)
             }

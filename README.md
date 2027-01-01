@@ -16,7 +16,7 @@ You need a Mac with an Apple chip and macOS 26.
 
 1. [**Download DragLingo**](https://github.com/DuckyLuckVN/draglingo/releases/latest) and drag it to Applications.
 2. Open it. If macOS blocks it, go to System Settings → Privacy & Security → **Open Anyway**.
-3. Press **⌥⇧T**, allow **Screen Recording**, then reopen the app.
+3. Follow the short guide that opens.
 
 ## Use
 
@@ -27,9 +27,9 @@ Press **⌥⇧T** and drag over some text. Then:
 | `Space` | show original or translation |
 | `⌘C` | copy the text |
 | `⇧⌘C` | copy as a picture |
-| `P` | pin it on screen |
+| `P` | pin it, until you remove it |
 | `M` | minimize it |
-| `Esc` | close |
+| `Esc` | close, or minimize a pin |
 
 Change the shortcut, translator and more in the menu bar icon → **Settings**.
 

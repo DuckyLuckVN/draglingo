@@ -1,7 +1,7 @@
 import CoreGraphics
 
 /// Where the toolbar goes, next to the selected area.
-public enum ToolbarPosition: String, CaseIterable, Sendable {
+public enum ToolbarPosition: String, CaseIterable, Codable, Sendable {
     case topLeft, topCenter, topRight, bottomLeft, bottomCenter, bottomRight
 
     var isTop: Bool { [.topLeft, .topCenter, .topRight].contains(self) }

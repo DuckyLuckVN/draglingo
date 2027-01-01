@@ -1,7 +1,7 @@
 import Foundation
 import NaturalLanguage
 
-public enum Direction: Equatable, Sendable {
+public enum Direction: String, Equatable, Codable, Sendable {
     case englishToVietnamese
     case vietnameseToEnglish
 

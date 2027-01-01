@@ -110,7 +110,7 @@ public struct UpdateInstaller: Sendable {
     }
 
     /// Opens the app again once this one has quit.
-    public func reopenAfterQuitting() throws {
+    public static func reopenAfterQuitting(_ app: URL) throws {
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
         process.arguments = ["-c", #"while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open "$2""#, "sh",

@@ -2,7 +2,7 @@ import AppKit
 import DragLingoCore
 import SwiftUI
 
-/// Shows the result over or next to the captured area. Closes on Esc, or on a click outside unless pinned.
+/// Shows the result over or next to the captured area. Esc or a click outside closes it, but never removes a pin.
 final class ResultPanel: NSPanel {
     /// Room for the picture's shadow.
     private static let margin: CGFloat = 20
@@ -12,13 +12,20 @@ final class ResultPanel: NSPanel {
     private var hideToolbar: Task<Void, Never>?
     /// Where the panel was last placed, and how far the user has dragged it in total.
     private var placed: NSRect?
-    private var moved = CGVector.zero
+    private var moved: CGVector
+    let id: UUID
+    private let date: Date
 
     var onClose: (() -> Void)?
+    /// Something a pin has to remember.
+    var onChange: (() -> Void)?
     var isPinned: Bool { model.isPinned }
 
-    init(model: ResultModel) {
+    init(model: ResultModel, id: UUID = UUID(), date: Date = .now, moved: CGVector = .zero) {
         self.model = model
+        self.id = id
+        self.date = date
+        self.moved = moved
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
         animationBehavior = .none
@@ -30,17 +37,30 @@ final class ResultPanel: NSPanel {
         // Pinned results must survive Settings opening and closing.
         hidesOnDeactivate = false
         model.onLayoutChange = { [weak self] in self?.updateContent() }
+        model.onChange = { [weak self] in self?.onChange?() }
         model.onClose = { [weak self] in self?.close() }
         model.onMinimize = { [weak self] in self?.minimize() }
     }
 
     override var canBecomeKey: Bool { true }
-    override func cancelOperation(_ sender: Any?) { close() }
+    override func cancelOperation(_ sender: Any?) { dismiss() }
+
+    /// Esc is easily pressed by mistake, so it only hides a pin.
+    private func dismiss() { if isPinned { minimize() } else { close() } }
+
+    /// nil until there is a translation to keep.
+    var saved: SavedPin? {
+        guard let result = model.result else { return nil }
+        let drag = placed.map(dragged) ?? .zero
+        return SavedPin(id: id, date: date, frame: model.capture.frame, visibleFrame: model.capture.visibleFrame,
+                        toolbarPosition: model.toolbarPosition, result: result, mode: model.mode, showsOriginal: model.showsOriginal,
+                        isMinimized: model.isMinimized, moved: CGVector(dx: moved.dx + drag.dx, dy: moved.dy + drag.dy))
+    }
 
     override func keyDown(with event: NSEvent) {
         switch event.charactersIgnoringModifiers {
         case " ": if model.phase == .translated { model.showsOriginal.toggle() }
-        case "\u{1b}": close()
+        case "\u{1b}": dismiss()
         case "p", "P": model.togglePin()
         case "m", "M": minimize()
         default: super.keyDown(with: event)
@@ -74,6 +94,23 @@ final class ResultPanel: NSPanel {
     func show() {
         updateContent()
         makeKeyAndOrderFront(nil)
+        start()
+    }
+
+    /// For a pin from the last time the app ran.
+    func showAgain() {
+        updateContent()
+        if !model.isMinimized { orderFrontRegardless() }
+        start()
+    }
+
+    /// Moves it to the main screen when the screen it was on is gone.
+    func keepReachable(on screens: [NSRect] = NSScreen.screens.map(\.visibleFrame)) {
+        guard let main = screens.first, !screens.contains(where: { $0.intersects(frame.insetBy(dx: 30, dy: 30)) }) else { return }
+        setFrameOrigin(NSPoint(x: max(main.minX, main.midX - frame.width / 2), y: max(main.minY, main.midY - frame.height / 2)))
+    }
+
+    private func start() {
         // Global monitors only see clicks in other apps, i.e. outside the popup.
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             self?.clickedOutside()
@@ -153,17 +190,25 @@ final class ResultPanel: NSPanel {
     /// Keeps the distance the user has dragged the panel.
     private func place(_ target: NSRect) {
         if let placed {
-            let dx = frame.minX - placed.minX, dy = frame.maxY - placed.maxY
-            // Less than a point is rounding, not dragging.
-            if abs(dx) >= 1 || abs(dy) >= 1 {
-                moved.dx += dx
-                moved.dy += dy
-            }
+            let drag = dragged(from: placed)
+            moved.dx += drag.dx
+            moved.dy += drag.dy
         }
         let destination = target.offsetBy(dx: moved.dx, dy: moved.dy)
         // Set first: resizing lays out the content, which can call this again.
         placed = destination
         setFrame(destination, display: true)
+    }
+
+    private func dragged(from placed: NSRect) -> CGVector {
+        let drag = CGVector(dx: frame.minX - placed.minX, dy: frame.maxY - placed.maxY)
+        // Less than a point is rounding, not dragging.
+        return abs(drag.dx) >= 1 || abs(drag.dy) >= 1 ? drag : .zero
+    }
+
+    override func setFrameOrigin(_ point: NSPoint) {
+        super.setFrameOrigin(point)
+        onChange?()
     }
 
     private func setContent(_ view: some View) {

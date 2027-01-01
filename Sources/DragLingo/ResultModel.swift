@@ -11,12 +11,22 @@ final class ResultModel {
         case failed(title: String, detail: String, settings: SystemSettings?)
     }
 
-    enum Mode: String {
+    enum Mode: String, Codable {
         case lens, text
     }
 
     enum Copied {
         case text, image
+    }
+
+    /// What was read and its translation. Everything else is worked out again from the picture.
+    struct Result: Codable {
+        var blocks: [TextBlock]
+        var colors: [TextColors]
+        var clearAreas: [CGRect]
+        var styles: [TextStyle]
+        var direction: Direction
+        var texts: [String]
     }
 
     struct Patch {
@@ -31,7 +41,12 @@ final class ResultModel {
     let capture: Capture
     /// Fixed when the result opens, so changing the setting never moves it.
     let toolbarPosition: ToolbarPosition
-    private(set) var phase = Phase.working { didSet { onLayoutChange?() } }
+    private(set) var phase = Phase.working {
+        didSet {
+            onLayoutChange?()
+            if phase == .translated { onChange?() }
+        }
+    }
     private(set) var direction = Direction.englishToVietnamese
     private(set) var original = ""
     private(set) var patches: [Patch] = []
@@ -45,10 +60,10 @@ final class ResultModel {
         guard needsSetup, case .service(let service) = settings.translator, let setUpService else { return nil }
         return { setUpService(service) }
     }
-    var showsOriginal = false
-    private(set) var isPinned = false
+    var showsOriginal = false { didSet { onChange?() } }
+    private(set) var isPinned = false { didSet { onChange?() } }
     /// Hidden, but still in the list of pinned results.
-    var isMinimized = false
+    var isMinimized = false { didSet { onChange?() } }
     var isHovered = false
     /// A pinned translation gets out of the way until the pointer is over it.
     var showsToolbar: Bool { !isPinned || isHovered }
@@ -56,6 +71,7 @@ final class ResultModel {
         didSet {
             settings.lastMode = mode
             onLayoutChange?()
+            onChange?()
         }
     }
 
@@ -74,6 +90,11 @@ final class ResultModel {
     @ObservationIgnored var onClose: (() -> Void)?
     @ObservationIgnored var onMinimize: (() -> Void)?
     @ObservationIgnored var onLayoutChange: (() -> Void)?
+    /// Something a pin has to remember.
+    @ObservationIgnored var onChange: (() -> Void)?
+    @ObservationIgnored var onTranslated: (() -> Void)?
+    /// The last finished translation; nil before the first.
+    @ObservationIgnored private(set) var result: Result?
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let pasteboard: NSPasteboard
     @ObservationIgnored private var blocks: [TextBlock] = []
@@ -92,7 +113,22 @@ final class ResultModel {
         toolbarPosition = settings.toolbarPosition
     }
 
+    /// A pin from the last time the app ran.
+    init(_ pin: SavedPin, picture: CGImage, settings: AppSettings, pasteboard: NSPasteboard = .general) {
+        capture = Capture(image: picture, frame: pin.frame, visibleFrame: pin.visibleFrame)
+        self.settings = settings
+        self.pasteboard = pasteboard
+        mode = pin.mode
+        toolbarPosition = pin.toolbarPosition
+        result = pin.result
+        direction = pin.result.direction
+        showsOriginal = pin.showsOriginal
+        isMinimized = pin.isMinimized
+        isPinned = true
+    }
+
     func start() {
+        if let result { return show(again: result) }
         run { [self] in
             let image = capture.image
             blocks = try await TextRecognizer.blocks(in: image)
@@ -100,7 +136,7 @@ final class ResultModel {
                 phase = .failed(title: "No text found", detail: "Try a slightly larger area around the text.", settings: nil)
                 return
             }
-            (colors, clearAreas, styles, pictures) = await Task.detached(priority: .userInitiated) { [blocks] in
+            let (colors, clearAreas, styles, pictures) = await Task.detached(priority: .userInitiated) { [blocks] in
                 let colors = blocks.map { TextColors.sample(image, in: $0.box) }
                 let clear = zip(blocks, colors).map {
                     // Outlined text is readable on any part of a picture.
@@ -114,12 +150,27 @@ final class ResultModel {
                     if TextStyle.isCenteredLabel(blocks[index], within: clear[index], imageWidth: CGFloat(image.width)) { style.alignment = .center }
                     return style
                 }
-                let pictures = zip(blocks, colors).map { $0.isOverPicture ? PictureText.background(behind: $0.box, in: image, text: $1.text) : nil }
-                return (colors, clear, styles, pictures)
+                return (colors, clear, styles, Self.pictures(behind: blocks, colors, in: image))
             }.value
+            (self.colors, self.clearAreas, self.styles, self.pictures) = (colors, clearAreas, styles, pictures)
             original = blocks.map(\.text).joined(separator: "\n")
             direction = settings.translateTo.direction ?? Direction.detect(original)
             try await translate()
+        }
+    }
+
+    private nonisolated static func pictures(behind blocks: [TextBlock], _ colors: [TextColors], in image: CGImage) -> [(image: CGImage, area: CGRect)?] {
+        zip(blocks, colors).map { $0.isOverPicture ? PictureText.background(behind: $0.box, in: image, text: $1.text) : nil }
+    }
+
+    private func show(again result: Result) {
+        (blocks, colors, clearAreas, styles) = (result.blocks, result.colors, result.clearAreas, result.styles)
+        original = blocks.map(\.text).joined(separator: "\n")
+        run { [self] in
+            let image = capture.image
+            pictures = await Task.detached { Self.pictures(behind: result.blocks, result.colors, in: image) }.value
+            try Task.checkCancellation()
+            show(result.texts)
         }
     }
 
@@ -203,9 +254,14 @@ final class ResultModel {
     private func translate() async throws {
         let result = try await Translator.translate(blocks.map(\.text), direction, with: settings.engine())
         try Task.checkCancellation()
-        let texts = result.texts
         notice = result.notice
         needsSetup = result.needsSetup
+        show(result.texts)
+        onTranslated?()
+        if settings.copiesAutomatically { copy() }
+    }
+
+    private func show(_ texts: [String]) {
         let scale = CGFloat(capture.image.width) / capture.frame.width
         func points(_ box: CGRect) -> CGRect {
             CGRect(x: box.minX / scale, y: capture.frame.height - box.maxY / scale, width: box.width / scale, height: box.height / scale)
@@ -217,7 +273,7 @@ final class ResultModel {
             Patch(text: texts[index], placement: placements[index], colors: colors[index], style: styles[index],
                   picture: pictures[index].map { ($0.image, points($0.area)) })
         }
+        result = Result(blocks: blocks, colors: colors, clearAreas: clearAreas, styles: styles, direction: direction, texts: texts)
         phase = .translated
-        if settings.copiesAutomatically { copy() }
     }
 }

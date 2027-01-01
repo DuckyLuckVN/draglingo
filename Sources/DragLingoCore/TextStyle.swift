@@ -1,8 +1,8 @@
 import AppKit
 
 /// How the original text looks, so its translation can look the same.
-public struct TextStyle: Equatable, Sendable {
-    public enum Alignment: Sendable { case left, center, right }
+public struct TextStyle: Equatable, Codable, Sendable {
+    public enum Alignment: String, Codable, Sendable { case left, center, right }
 
     public var isBold = false
     public var isItalic = false
