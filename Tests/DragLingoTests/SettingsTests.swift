@@ -87,7 +87,7 @@ struct SettingsTests {
         _ = NSApplication.shared
         let settings = AppSettings(defaults: defaults, keys: { _ in .temporary() })
         settings.shortcut = Shortcut(keyCode: kVK_F17, modifiers: controlKey | optionKey | cmdKey, key: "F17")
-        let window = SettingsWindow(settings: settings, shortcut: ShortcutController(settings: settings) {})
+        let window = SettingsWindow(settings: settings, shortcut: ShortcutController(settings: settings) {}, updates: Updates(defaults: defaults))
         let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
         text.string = "key"
         window.contentView?.addSubview(text)

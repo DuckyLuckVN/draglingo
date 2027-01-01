@@ -43,6 +43,14 @@ Menu bar icon → Settings… (`⌘,`):
   other side when there is no room.
 - **Copy translation automatically** (off by default)
 - Status of the Screen Recording permission and the translation languages
+- **Tell me about new versions** (on by default): asks GitHub once a day for the latest version number
+  and shows a message once for each new version. It sends nothing about you or your text. Turn it off
+  here or in the message itself; then GitHub is not asked at all.
+
+## Update
+
+Quit DragLingo, download the new version, drag it to Applications and choose **Replace**. Your
+settings and keys stay.
 
 ### Games, videos and photos
 

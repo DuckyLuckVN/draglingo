@@ -1,4 +1,5 @@
 import AppKit
+import DragLingoCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -8,6 +9,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let results = ResultPanels()
     private var closePinnedItem: NSMenuItem?
     private var settingsWindow: SettingsWindow?
+    private let updates = Updates()
+    private var updateItem: NSMenuItem?
+    private var updateWindow: UpdateWindow?
     private var isCapturing = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -21,6 +25,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         closePinned.target = self
         closePinnedItem = closePinned
         menu.addItem(.separator())
+        let update = menu.addItem(withTitle: "", action: #selector(downloadUpdate), keyEquivalent: "")
+        update.target = self
+        updateItem = update
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit DragLingo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -33,6 +40,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
         statusItem = item
 
+        updates.onFound = { [weak self] in self?.announce($0) }
+        updates.start()
+
         if let problem = shortcut.problem {
             alert("Shortcut unavailable", "\(problem). Choose another one in Settings, or use the menu bar icon.")
         }
@@ -41,6 +51,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Shows the current shortcut next to Translate Area.
     func menuNeedsUpdate(_ menu: NSMenu) {
         closePinnedItem?.isHidden = !results.hasPinned
+        updateItem?.isHidden = !updates.isOn || updates.available == nil
+        updateItem?.title = "Download Version \(updates.available?.description ?? "")…"
         let key = settings.shortcut.key
         menu.items.first?.keyEquivalent = key.count == 1 ? key.lowercased() : ""
         menu.items.first?.keyEquivalentModifierMask = settings.shortcut.menuModifiers
@@ -48,9 +60,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func closePinned() { results.closePinned() }
 
+    @objc private func downloadUpdate() { updates.openDownloadPage() }
+
+    private func announce(_ version: Version) {
+        Task {
+            // Never in the middle of selecting an area.
+            while isCapturing { try? await Task.sleep(for: .seconds(1)) }
+            let window = UpdateWindow(updates: updates, version: version)
+            updateWindow?.close()
+            updateWindow = window
+            // Visible, but without taking the keyboard from what the user is doing.
+            window.orderFrontRegardless()
+        }
+    }
+
     @objc private func openSettings() {
         guard let shortcut else { return }
-        let window = settingsWindow ?? SettingsWindow(settings: settings, shortcut: shortcut)
+        let window = settingsWindow ?? SettingsWindow(settings: settings, shortcut: shortcut, updates: updates)
         settingsWindow = window
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)

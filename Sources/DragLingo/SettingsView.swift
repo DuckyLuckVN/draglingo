@@ -4,12 +4,15 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var settings: AppSettings
     let shortcut: ShortcutController
+    let updates: Updates
     let setUp: (AIService) -> Void
 
     @State private var launchesAtLogin = LoginItem.isOn
     @State private var loginProblem: String?
     @State private var canRecordScreen = CGPreflightScreenCaptureAccess()
     @State private var hasLanguages = true
+    /// Leaves room for the title bar.
+    var maxHeight = (NSScreen.main?.visibleFrame.height ?? 800) - 40
 
     var body: some View {
         Form {
@@ -66,10 +69,13 @@ struct SettingsView: View {
                 status("Screen Recording", ok: canRecordScreen, good: "Allowed", bad: "Not allowed", fix: .screenRecording)
                 status("English and Vietnamese", ok: hasLanguages, good: "Installed", bad: "Not installed", fix: .languages)
             }
+            UpdateSection(updates: updates)
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
+        .scrollBounceBehavior(.basedOnSize)
         .frame(width: 460)
+        // As tall as its content, but never taller than the screen.
+        .frame(maxHeight: maxHeight)
         .fixedSize()
         .task { await refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -108,13 +114,13 @@ struct SettingsView: View {
 final class SettingsWindow: DialogWindow {
     private let settings: AppSettings
 
-    init(settings: AppSettings, shortcut: ShortcutController) {
+    init(settings: AppSettings, shortcut: ShortcutController, updates: Updates) {
         self.settings = settings
         super.init(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         title = "DragLingo Settings"
         isReleasedWhenClosed = false
         contentViewController = NSHostingController(
-            rootView: SettingsView(settings: settings, shortcut: shortcut) { [weak self] in self?.setUp($0) })
+            rootView: SettingsView(settings: settings, shortcut: shortcut, updates: updates) { [weak self] in self?.setUp($0) })
         center()
     }
 
