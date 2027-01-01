@@ -105,6 +105,12 @@ final class Updates {
 
     func checkNow() async throws { latest = try await fetch() }
 
+    /// The menu names a new version only when the user wants to hear about them.
+    var menuTitle: String {
+        if isOn, let available { return "New Version \(available.description)…" }
+        return "Check for Updates…"
+    }
+
     func openDownloadPage() { NSWorkspace.shared.open(Version.downloadPage) }
 }
 

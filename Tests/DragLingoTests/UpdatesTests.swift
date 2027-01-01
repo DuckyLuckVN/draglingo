@@ -62,6 +62,15 @@ final class UpdatesTests {
         #expect(announced.isEmpty)
     }
 
+    @Test func menuOffersACheckUntilThereIsANewVersion() async throws {
+        let updates = makeUpdates()
+        #expect(updates.menuTitle == "Check for Updates…")
+        try await updates.checkNow()
+        #expect(updates.menuTitle == "New Version 0.14.0…")
+        updates.isOn = false
+        #expect(updates.menuTitle == "Check for Updates…")
+    }
+
     @Test func triesAgainSoonAfterAFailure() async {
         newest = nil
         let updates = makeUpdates()

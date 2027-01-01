@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         closePinned.target = self
         closePinnedItem = closePinned
         menu.addItem(.separator())
-        let update = menu.addItem(withTitle: "", action: #selector(showUpdate), keyEquivalent: "")
+        let update = menu.addItem(withTitle: "", action: #selector(checkForUpdates), keyEquivalent: "")
         update.target = self
         updateItem = update
         menu.addItem(withTitle: "How to Use", action: #selector(openGuide), keyEquivalent: "").target = self
@@ -82,8 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Shows the current shortcut next to Translate Area.
     func menuNeedsUpdate(_ menu: NSMenu) {
         closePinnedItem?.isHidden = !results.hasPinned
-        updateItem?.isHidden = !updates.isOn || updates.available == nil
-        updateItem?.title = "New Version \(updates.available?.description ?? "")…"
+        updateItem?.title = updates.menuTitle
         let key = settings.shortcut.key
         menu.items.first?.keyEquivalent = key.count == 1 ? key.lowercased() : ""
         menu.items.first?.keyEquivalentModifierMask = settings.shortcut.menuModifiers
@@ -99,7 +98,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if alert.runModal() == .alertFirstButtonReturn { results.closePinned() }
     }
 
-    @objc private func showUpdate() {
+    @objc private func checkForUpdates() {
+        if updates.isOn, updates.available != nil { return showUpdate() }
+        Task {
+            do {
+                try await updates.checkNow()
+                if updates.available != nil { return showUpdate() }
+                alert("You have the latest version", "DragLingo \(updates.current?.description ?? "")")
+            } catch {
+                alert("Couldn’t check for updates", error.localizedDescription)
+            }
+        }
+    }
+
+    private func showUpdate() {
         guard let version = updates.available else { return }
         updates.forgetFailure()
         presentUpdate(version)

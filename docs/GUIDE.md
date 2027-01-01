@@ -57,7 +57,8 @@ Menu bar icon → Settings… (`⌘,`):
 
 ## Update
 
-Click **Update** in the message about a new version, or in Settings. DragLingo downloads it, checks that
+Menu bar icon → **Check for Updates…**, then click **Update**. The same button is in Settings and in the
+message about a new version. DragLingo downloads it, checks that
 it has the same certificate, replaces itself and reopens. Settings, keys and pins stay. If anything fails, the old version stays.
 
 **Install them automatically** (off by default) does this without asking, when nothing is open.
